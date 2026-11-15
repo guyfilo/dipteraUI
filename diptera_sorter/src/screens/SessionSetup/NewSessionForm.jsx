@@ -5,6 +5,7 @@ import {Button} from "../../components/Button/index.js";
 import {SelectTarget} from "../../components/SelectTarget/SelectTarget.jsx";
 
 const SPECIES_KEY = 'saved_species';
+const FORMATS_KEY = 'saved_session_formats';
 const DEFAULT_SPECIES = [
     { name: "ANO_YDF", color: "#e3bac2" },
     { name: "ANO_WT", color: "#d6734e" },
@@ -123,6 +124,58 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
     const [age, setAge] = useState("");
     const [bloodFeed, setBloodFeed] = useState("");
     const [stage, setStage] = useState("");
+    const [formats, setFormats] = useState(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(FORMATS_KEY));
+            return Array.isArray(saved) ? saved.filter(f => typeof f?.name === "string" && f.settings) : [];
+        } catch {
+            return [];
+        }
+    });
+    const [addingFormat, setAddingFormat] = useState(false);
+    const [formatName, setFormatName] = useState("");
+    const [formatError, setFormatError] = useState("");
+
+    // Store form settings only; each use still creates a fresh session ID.
+    const saveFormat = () => {
+        const name = formatName.trim();
+        if (!name) return;
+        if (formats.some(f => f.name.toLowerCase() === name.toLowerCase())) {
+            setFormatError("A format with this name already exists.");
+            return;
+        }
+        const settings = {sessionTitle, sessionDescription, target1Interval, target2Interval,
+            selectedTarget1, selectedTarget2, scannerSession, washSession, sizerSession,
+            ydfSession, selectedSpecies, age, bloodFeed, stage};
+        const updated = [...formats, {name, settings}];
+        try {
+            localStorage.setItem(FORMATS_KEY, JSON.stringify(updated));
+        } catch {
+            setFormatError("Could not save this format. Browser storage may be unavailable or full.");
+            return;
+        }
+        setFormats(updated);
+        setAddingFormat(false);
+        setFormatName("");
+        setFormatError("");
+    };
+
+    const applyFormat = ({settings: f}) => {
+        setSessionTitle(f.sessionTitle);
+        setSessionDescription(f.sessionDescription);
+        setTarget1Interval(f.target1Interval);
+        setTarget2Interval(f.target2Interval);
+        setSelectedTarget1(f.selectedTarget1);
+        setSelectedTarget2(f.selectedTarget2);
+        setScannerSession(f.scannerSession);
+        setWashSession(f.washSession);
+        setSizerSession(f.sizerSession);
+        setYdfSession(f.ydfSession);
+        setSelectedSpecies(f.selectedSpecies);
+        setAge(f.age);
+        setBloodFeed(f.bloodFeed);
+        setStage(f.stage);
+    };
 
     useEffect(() => {
         let storedSpecies = [];
@@ -322,7 +375,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                     onClick={setSession}
                     once={false}></Button>
             <div className={"template-buttons"}>
-                {!scannerSession ? <div className={"template-buttons-wrapper"}>
+                <div className={"template-buttons-wrapper"}>
+                    {!scannerSession && <>
                     <Button className={"startSetup1"} ButtonClassName={"bwButten"}
                             text={"default sorting session"}
                             onClick={() => {
@@ -372,11 +426,35 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                                 setYdfSession(false);
                             }}>
                     </Button>
-                </div> : null}
-            </div>
+                    </>}
+                    {formats.map(format => <button key={format.name} type="button"
+                        className="saved-session-format bwButten"
+                        title={`Apply ${format.name} (${format.settings.selectedSpecies?.name || "no species"})`}
+                        onClick={() => applyFormat(format)}>{format.name}</button>)}
+                <button type="button" className="add-session-format" aria-label="Add session format"
+                    title="Save current settings as a session format"
+                    onClick={() => { setAddingFormat(true); setFormatError(""); }}>+</button>
+                </div>
 
-            {/*<Button className={"addTemplateButton startSetup1"}>*/}
-            {/*</Button>*/}
+            </div>
+            {addingFormat && <div className="session-format-backdrop">
+                <div className="session-format-editor" role="dialog" aria-modal="true" aria-labelledby="session-format-heading"
+                    onKeyDown={e => {
+                        if (e.key === "Escape") setAddingFormat(false);
+                        if (e.key === "Enter") { e.preventDefault(); saveFormat(); }
+                    }}>
+                    <h3 id="session-format-heading">Add session format</h3>
+                    <p>Save the current form settings for future sessions in this browser.</p>
+                    <label htmlFor="session-format-name">Format name</label>
+                    <input id="session-format-name" autoFocus value={formatName}
+                        onChange={e => { setFormatName(e.target.value); setFormatError(""); }}/>
+                    {formatError && <p role="alert">{formatError}</p>}
+                    <div className="session-format-actions">
+                        <button type="button" onClick={() => setAddingFormat(false)}>Cancel</button>
+                        <button type="button" disabled={!formatName.trim()} onClick={saveFormat}>Save format</button>
+                    </div>
+                </div>
+            </div>}
         </div>
 
 
