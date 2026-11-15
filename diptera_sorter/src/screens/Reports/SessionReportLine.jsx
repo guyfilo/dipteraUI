@@ -198,7 +198,7 @@ export default function SessionReportLine({
     const [expanded, setExpanded] = useState(false);
     const [mode, setMode] = useState("table"); // "table" | "charts" | "notebook"
 
-    const {fetchChartsData, chartsDataMap} = useContext(DataContext);
+    const {fetchChartsData, chartsDataMap, editSessionMetadata} = useContext(DataContext);
     const charts = chartsDataMap?.[sessionId];
 
     // When expanding: fetch charts once if not cached
@@ -207,6 +207,30 @@ export default function SessionReportLine({
             fetchChartsData(sessionId).catch(console.error);
         }
     }, [expanded]);
+
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState("");
+    const startEditing = () => {
+        setDraft(Object.fromEntries(["session_title", "session_description", "specie", "stage"]
+            .map(key => [key, info[key] ?? ""])));
+        setSaveError("");
+        setEditing(true);
+    };
+    const saveDetails = async event => {
+        event.preventDefault();
+        setSaving(true);
+        setSaveError("");
+        try {
+            await editSessionMetadata(sessionId, draft);
+            setEditing(false);
+        } catch (error) {
+            setSaveError(error.message || "Could not save session details.");
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const showChartsSwitch = Boolean(expanded);
 
@@ -242,7 +266,7 @@ export default function SessionReportLine({
                         </span>
                     )}
                     </div>
-                    {["date", "target1", "target2", "specie", "machine_ids"].map((key) => (
+                    {["date", "target1", "target2", "specie", "stage", "machine_ids"].map((key) => (
                         <div className="header-val" key={key}>
                             <div className="sep"></div>
                             <p>{`${key === "specie" ? "Line" : key === "machine_ids" ? "Machines" : key.charAt(0).toUpperCase() + key.slice(1)}: ${pretty(key, info[key])}`}</p>
@@ -259,6 +283,25 @@ export default function SessionReportLine({
                                 <SessionViewSwitch mode={mode} onChange={setMode} label="Report view"/>
                             )}
                         </div>
+                        {editing ? <form className="report-metadata-editor" onSubmit={saveDetails}>
+                            <fieldset disabled={saving}>
+                                <legend>Edit session details</legend>
+                                {[["session_title", "Name", 500], ["session_description", "Description", 10000],
+                                    ["specie", "Line", 200], ["stage", "Stage", 100]].map(([key, label, maxLength]) =>
+                                    <label key={key}>{label}
+                                        {key === "session_description"
+                                            ? <textarea value={draft[key]} maxLength={maxLength}
+                                                onChange={e => setDraft(prev => ({...prev, [key]: e.target.value}))}/>
+                                            : <input value={draft[key]} maxLength={maxLength}
+                                                onChange={e => setDraft(prev => ({...prev, [key]: e.target.value}))}/>}
+                                    </label>)}
+                                <div className="report-metadata-actions">
+                                    <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+                                    <button type="submit">{saving ? "Saving…" : "Save changes"}</button>
+                                </div>
+                            </fieldset>
+                            {saveError && <p role="alert">{saveError}</p>}
+                        </form> : null}
                         <div className="session-summary-description">
                             <p>{info["session_description"] || ""}</p>
                             {info.report_note && <p className="report-data-note" role="status">{info.report_note}</p>}
@@ -295,6 +338,14 @@ export default function SessionReportLine({
                         <div className="reports-icons">
                             <DownloadIcon className={"download-icon reports-icon"} onClick={onDownload}/>
                             <ReportsMailBtn/>
+                            <button type="button" className="report-edit-icon reports-icon"
+                                aria-label="Edit session details" title="Edit session details"
+                                aria-expanded={editing} disabled={saving} onClick={startEditing}>
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="m16 3 5 5M3 21l5-1L21 7a2.12 2.12 0 0 0-3-3L5 17l-2 4Z"
+                                        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                            </button>
                         </div>
                     </div>
                 )}

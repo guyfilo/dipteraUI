@@ -394,6 +394,24 @@ export const DataProvider = ({ children }) => {
         return request;
     };
 
+    const editSessionMetadata = async (sessionId, changes) => {
+        const response = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(sessionId)}/metadata`, {
+            method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify(changes),
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(typeof error.detail === "string" ? error.detail : "Could not save session details.");
+        }
+        await response.json();
+        setReports(previous => {
+            if (!previous?.reports?.[sessionId]) return previous;
+            const updated = {...previous.reports, [sessionId]: {...previous.reports[sessionId],
+                session_info: {...previous.reports[sessionId].session_info, ...changes}}};
+            return {...previous, reports: updated,
+                lines: [...new Set(Object.values(updated).map(r => r.session_info.specie).filter(Boolean))].sort()};
+        });
+    };
+
      const fetchChartsData = async (sessionId) =>{
         if (chartsDataMap[sessionId]) {
             return chartsDataMap[sessionId];
@@ -482,6 +500,7 @@ export const DataProvider = ({ children }) => {
             getErrors,
             reports,
             fetchReports,
+            editSessionMetadata,
             reportsLoading,
             reportsError,
             reportsProgress,
