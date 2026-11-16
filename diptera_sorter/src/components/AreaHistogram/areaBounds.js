@@ -13,3 +13,19 @@ export function areaBoundaryMarkers(bounds = []) {
         text: [groups.size > 1 ? group.labels.join(", ") : "", value].filter(part => part !== "").join(": "),
     })));
 }
+
+// Compare individual measurements, never histogram bin centers.
+export function areaSizeSummary(values, bound) {
+    const samples = (Array.isArray(values) ? values : []).filter(Number.isFinite);
+    const validBounds = bound && Number.isFinite(bound.min) && Number.isFinite(bound.max) && bound.min <= bound.max;
+    if (!validBounds || !samples.length) return {total: samples.length, small: null, big: null};
+    return {
+        total: samples.length,
+        small: samples.filter(value => value < bound.min).length / samples.length * 100,
+        big: samples.filter(value => value > bound.max).length / samples.length * 100,
+    };
+}
+
+// A size card turns orange only when its share is strictly above this percentage.
+export const HIGH_SIZE_RATE_PERCENT = 10;
+export const isHighSizeRate = percent => Number.isFinite(percent) && percent > HIGH_SIZE_RATE_PERCENT;

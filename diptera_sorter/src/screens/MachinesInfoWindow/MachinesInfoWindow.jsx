@@ -13,6 +13,8 @@ import {Gauge} from "../../components/Gauge/Gauge.jsx";
 import HandleStop from "../../components/HandleStop/HandleStop.jsx";
 import {SelectedMachinesContext} from "../../components/SelectedMachinesContext/SelectedMachinesContext.jsx";
 
+import {runningTimeAt} from "./runningTime.js";
+
 const formatTime = (seconds) => {
     if (!seconds && seconds !== 0) return "--:--:--";
     const hrs = Math.floor(seconds / 3600);
@@ -47,25 +49,17 @@ export const MachinesInfoWindow = ({machines_data, sessions}) => {
         selectOnlyMachine(machine.machine_id);
     }, [machine.machine_id]);
 
-    const [displayTime, setDisplayTime] = useState(machine?.running_time ?? 0);
-
+    const [now, setNow] = useState(Date.now);
+    const displayTime = runningTimeAt(machine, now);
     let inSession = machine?.session_id && Object.keys(sessions).includes(machine.session_id);
 
-
-    // --- Sync displayed time when machine data updates ---
+    // Recalculate from the sample, so remounts and throttled tabs retain elapsed time.
     useEffect(() => {
-        setDisplayTime(machine?.running_time ?? 0);
-    }, [machine?.running_time]);
-
-    // --- Increment every second while machine is running ---
-    useEffect(() => {
-        if (machine?.machine_state === "Running") {
-            const interval = setInterval(() => {
-                setDisplayTime(prev => prev + 1);
-            }, 1000);
-            return () => clearInterval(interval);
-        }
-    }, [machine?.machine_state]);
+        setNow(Date.now());
+        if (machine?.machine_state !== "Running") return;
+        const interval = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(interval);
+    }, [machine?.machine_id, machine?.machine_state, machine?.running_time_updated_at]);
 
 
     return (
@@ -185,7 +179,7 @@ export const MachinesInfoWindow = ({machines_data, sessions}) => {
                             <div className="td-container machine-histogram" style={{width: "630px"}}>
 
                                 <InfoContainer info={"Histogram"} title={"Histogram"}>
-                                    <AreaHistogram width={550} height={340} values={machine.larva_area} bounds={[machine.area_bounds]}></AreaHistogram>
+                                    <AreaHistogram width="100%" height="100%" values={machine.larva_area} bounds={[machine.area_bounds]}></AreaHistogram>
                                 </InfoContainer>
                             </div>
                         </td>
