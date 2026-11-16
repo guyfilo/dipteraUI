@@ -17,7 +17,13 @@ const DEFAULT_SPECIES = [
     { name: "DIRT", color: "#373c40" },
 ];
 
-const FixedTarget = ({target, label}) => (
+// Optional whole number of trays; anything else (blank, 0, decimals) means "not set".
+const parseTrays = value => {
+    const n = Number(value);
+    return value !== "" && Number.isInteger(n) && n >= 1 ? n : null;
+};
+
+const FixedTarget =({target, label}) => (
     <div className="ydf-fixed-target">
         <span className="ydf-target-icon">
             <img src={`/${target}.svg`} alt=""/>
@@ -124,6 +130,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
     const [age, setAge] = useState("");
     const [bloodFeed, setBloodFeed] = useState("");
     const [stage, setStage] = useState("");
+    const [trays, setTrays] = useState("");
     const [formats, setFormats] = useState(() => {
         try {
             const saved = JSON.parse(localStorage.getItem(FORMATS_KEY));
@@ -238,7 +245,9 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
         return `${washSession ? "WASH_" : ""}${scannerSession ? "SCAN_" : ""}${sizerSession ? "SIZER" : ""}SESS` + pad(now.getFullYear() % 100) + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
     };
 
-    const autoDescription = `Line: ${selectedSpecies?.name}, Age: ${age}, Blood Feed: ${bloodFeed}, Stage: ${stage}\n`;
+    const trayCount = parseTrays(trays);
+    const autoDescription = `Line: ${selectedSpecies?.name}, Age: ${age}, Blood Feed: ${bloodFeed}, Stage: ${stage}` +
+        `${trayCount ? `, Trays: ${trayCount}` : ""}\n`;
 
     const setSession = () => {
         const normalSession = !scannerSession && !washSession && !sizerSession;
@@ -260,6 +269,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
             age: age ? parseInt(age) : null,
             blood_feed: bloodFeed,
             stage: stage,
+            trays: trayCount,
         };
         const targetsInfo = normalSession ? {
             target1_quanta: target1Interval ? parseInt(target1Interval) : 0,
@@ -320,6 +330,12 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                         <option value="L3">L3</option>
                         <option value="L2">L2</option>
                     </select>
+                </div>
+                <div className="form-field form-field-trays">
+                    <label htmlFor="session-trays" title="Number of trays (optional)">Trays:</label>
+                    <input id="session-trays" type="number" min="1" step="1" inputMode="numeric"
+                           placeholder="opt." title="Number of trays (optional)" value={trays}
+                           onChange={(e) => setTrays(e.target.value)}/>
                 </div>
             </div>
 

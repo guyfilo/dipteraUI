@@ -7,6 +7,7 @@ import MultiSelectDropdown from "../../components/MultiSelectDropdown/MultiSelec
 import ReportsDateFilter from "./ReportsDateFilter.jsx";
 import ReportsMailButton from "./ReportsMailButton.jsx";
 import * as XLSX from "xlsx"; // at the top
+import {larvaePerTray} from "./trays.js";
 
 
 const DownloadIcon = ({ className = "icon" , onClick}) => (
@@ -136,11 +137,15 @@ const ReportsScreen = () => {
 
                     return selectedMachines.some((m) => rowMachines.includes(m));
                 })
-                .map((row) => ({
-                    session_id: sessionId,
-                    ...sessionInfo,
-                    ...row,
-                }));
+                .map((row) => {
+                    const perTray = larvaePerTray(sessionData, sessionInfo.trays);
+                    return {
+                        session_id: sessionId,
+                        ...sessionInfo,
+                        ...row,
+                        ...(perTray === null ? {} : {larvae_per_tray: Math.round(perTray)}),
+                    };
+                });
         });
 
         if (mergedData.length === 0) {

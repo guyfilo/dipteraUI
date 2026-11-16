@@ -7,6 +7,7 @@ import "./style.css"
 import {Checkbox} from "../../components/Checkbox/index.jsx";
 import Plot from "react-plotly.js";
 import {generateColorMap, PieChart} from "../../components/PieChart/LivePieChart.jsx";
+import {larvaePerTray, validTrays} from "./trays.js";
 
 const ReportTitle = ({title}) => {
     const textRef = useRef(null);
@@ -213,17 +214,22 @@ export default function SessionReportLine({
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const startEditing = () => {
-        setDraft(Object.fromEntries(["session_title", "session_description", "specie", "stage"]
-            .map(key => [key, info[key] ?? ""])));
+        setDraft({...Object.fromEntries(["session_title", "session_description", "specie", "stage"]
+            .map(key => [key, info[key] ?? ""])), trays: validTrays(info.trays) ?? ""});
         setSaveError("");
         setEditing(true);
     };
     const saveDetails = async event => {
         event.preventDefault();
+        const trays = String(draft.trays).trim() === "" ? null : validTrays(String(draft.trays));
+        if (String(draft.trays).trim() !== "" && trays === null) {
+            setSaveError("Trays must be a whole number of 1 or more, or left empty.");
+            return;
+        }
         setSaving(true);
         setSaveError("");
         try {
-            await editSessionMetadata(sessionId, draft);
+            await editSessionMetadata(sessionId, {...draft, trays});
             setEditing(false);
         } catch (error) {
             setSaveError(error.message || "Could not save session details.");
@@ -233,6 +239,18 @@ export default function SessionReportLine({
     };
 
     const showChartsSwitch = Boolean(expanded);
+    // Trays columns appear only when there is something to show.
+    const trays = validTrays(info.trays);
+    const perTray = larvaePerTray(data, info.trays);
+    // Show trays right after total N (what larvae per tray is computed from); last column as a fallback.
+    const trayColumnsAfter = columns.includes("total_N") ? "total_N" : columns.at(-1);
+    const visibleRows = data.filter(() => {
+        if (!selectedMachines || selectedMachines.length === 0) return true;
+        const machines = Array.isArray(info.machine_ids)
+            ? info.machine_ids
+            : String(info.machine_ids).split(",").map((m) => m.trim());
+        return selectedMachines.some((m) => machines.includes(m));
+    });
 
     return (
         <div className="session-report-line">
@@ -295,6 +313,11 @@ export default function SessionReportLine({
                                             : <input value={draft[key]} maxLength={maxLength}
                                                 onChange={e => setDraft(prev => ({...prev, [key]: e.target.value}))}/>}
                                     </label>)}
+                                <label>Trays
+                                    <input type="number" min="1" step="1" inputMode="numeric" placeholder="optional"
+                                        value={draft.trays}
+                                        onChange={e => setDraft(prev => ({...prev, trays: e.target.value}))}/>
+                                </label>
                                 <div className="report-metadata-actions">
                                     <button type="button" onClick={() => setEditing(false)}>Cancel</button>
                                     <button type="submit">{saving ? "Saving…" : "Save changes"}</button>
@@ -311,20 +334,31 @@ export default function SessionReportLine({
                             <div className="session-summary-data">
                                 <table>
                                     <thead>
-                                    <tr>{columns.map((k) => <th key={k}>{k.replaceAll("_", " ")}</th>)}</tr>
+                                    <tr>
+                                        {columns.map((k) => <React.Fragment key={k}>
+                                            <th>{k.replaceAll("_", " ")}</th>
+                                            {k === trayColumnsAfter && <>
+                                                {trays !== null && <th>trays</th>}
+                                                {perTray !== null && <th title="Session total N / trays">larvae per tray</th>}
+                                            </>}
+                                        </React.Fragment>)}
+                                    </tr>
                                     </thead>
                                     <tbody>
-                                    {data
-                                        .filter(() => {
-                                            if (!selectedMachines || selectedMachines.length === 0) return true;
-                                            const machines = Array.isArray(info.machine_ids)
-                                                ? info.machine_ids
-                                                : String(info.machine_ids).split(",").map((m) => m.trim());
-                                            return selectedMachines.some((m) => machines.includes(m));
-                                        })
-                                        .map((row, i) => (
+                                    {visibleRows.map((row, i) => (
                                             <tr key={i}>
-                                                {columns.map((k) => <td key={k}>{pretty(k, row[k])}</td>)}
+                                                {columns.map((k) => <React.Fragment key={k}>
+                                                    <td>{pretty(k, row[k])}</td>
+                                                    {/* Session-wide values: one cell spanning every machine row. */}
+                                                    {k === trayColumnsAfter && i === 0 && <>
+                                                        {trays !== null && <td className="report-session-cell" rowSpan={visibleRows.length}>
+                                                            {trays}
+                                                        </td>}
+                                                        {perTray !== null && <td className="report-session-cell" rowSpan={visibleRows.length}>
+                                                            {Math.round(perTray).toLocaleString()}
+                                                        </td>}
+                                                    </>}
+                                                </React.Fragment>)}
                                             </tr>
                                         ))}
                                     </tbody>
