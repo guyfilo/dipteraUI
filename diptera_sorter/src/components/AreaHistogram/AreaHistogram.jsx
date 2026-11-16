@@ -1,6 +1,6 @@
 import React from "react";
 import Plot from "react-plotly.js";
-import {areaBoundaryMarkers, areaSizeSummary, isHighSizeRate} from "./areaBounds.js";
+import {areaBoundaryMarkers, areaSizeSummary, isHighSizeRate, sharedAreaBound} from "./areaBounds.js";
 import "./style.css";
 
 const percent = value => value === null ? "—" : `${value.toFixed(1)}%`;
@@ -13,12 +13,14 @@ const SizeChip = ({label, value, limit}) => (
     </div>
 );
 
-export const AreaHistogram = ({className, width, height = 340, values, bounds = [], sampleGroups}) => {
+export const AreaHistogram = ({className, width, height = 340, values, bounds = []}) => {
     const samples = (Array.isArray(values) ? values : []).filter(Number.isFinite);
     const markers = areaBoundaryMarkers(bounds);
-    // Session summaries use each machine's samples and its own effective limits.
-    const groups = sampleGroups || [{values: samples, bound: bounds[0]}];
-    const total = groups.reduce((sum, group) => sum + areaSizeSummary(group.values, group.bound).total, 0);
+    // All machines in a session share the same limits, so one pooled summary covers it.
+    const bound = sharedAreaBound(bounds);
+    const summary = areaSizeSummary(samples, bound);
+    const min = Number.isFinite(bound?.min) ? `< ${bound.min} mm²` : null;
+    const max = Number.isFinite(bound?.max) ? `> ${bound.max} mm²` : null;
     return (
         <div className={`area-histogram-widget ${className || ""}`} style={{width: width || "100%", height}}>
             <div className="area-histogram-plot">
@@ -56,20 +58,11 @@ export const AreaHistogram = ({className, width, height = 340, values, bounds = 
                     }}
                 />
             </div>
-            <div className="area-size-summaries">
-                {groups.map((group, index) => {
-                    const summary = areaSizeSummary(group.values, group.bound);
-                    const min = Number.isFinite(group.bound?.min) ? `< ${group.bound.min} mm²` : null;
-                    const max = Number.isFinite(group.bound?.max) ? `> ${group.bound.max} mm²` : null;
-                    return <div className={`area-size-row ${group.label ? "area-size-row-labelled" : ""}`}
-                                key={group.label || index}>
-                        {group.label && <div className="area-size-machine">{group.label}</div>}
-                        <SizeChip label="Too small" value={summary.small} limit={min}/>
-                        <SizeChip label="Too big" value={summary.big} limit={max}/>
-                    </div>;
-                })}
+            <div className="area-size-row">
+                <SizeChip label="Too small" value={summary.small} limit={min}/>
+                <SizeChip label="Too big" value={summary.big} limit={max}/>
             </div>
-            <div className="area-size-caption">{total} recent measurements · orange when above 10%</div>
+            <div className="area-size-caption">{summary.total} recent measurements · orange when above 10%</div>
         </div>
     );
 };

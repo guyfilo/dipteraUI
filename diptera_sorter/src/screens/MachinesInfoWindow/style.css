@@ -155,6 +155,8 @@
 .machine-info-table .machine-histogram {
 
 }
+/* Content starts 40px down; keep it inside the tile instead of the default 95% height. */
+.machine-info-table .machine-histogram .info-children { height: calc(100% - 52px); }
 
 .machine-info-table .machine-dashboard {
     position: relative;

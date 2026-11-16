@@ -14,11 +14,15 @@ export function areaBoundaryMarkers(bounds = []) {
     })));
 }
 
+const isValidBound = bound => bound && Number.isFinite(bound.min) && Number.isFinite(bound.max) && bound.min <= bound.max;
+
+// Machines in one session share limits; use the first machine that has reported them.
+export const sharedAreaBound = (bounds = []) => bounds.find(isValidBound);
+
 // Compare individual measurements, never histogram bin centers.
 export function areaSizeSummary(values, bound) {
     const samples = (Array.isArray(values) ? values : []).filter(Number.isFinite);
-    const validBounds = bound && Number.isFinite(bound.min) && Number.isFinite(bound.max) && bound.min <= bound.max;
-    if (!validBounds || !samples.length) return {total: samples.length, small: null, big: null};
+    if (!isValidBound(bound) || !samples.length) return {total: samples.length, small: null, big: null};
     return {
         total: samples.length,
         small: samples.filter(value => value < bound.min).length / samples.length * 100,
