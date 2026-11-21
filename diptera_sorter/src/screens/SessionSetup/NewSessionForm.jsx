@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {Checkbox} from "../../components/Checkbox";
 import "./style.css";
+import {SessionDescription} from "./SessionDescription.jsx";
 import {Button} from "../../components/Button/index.js";
 import {SelectTarget} from "../../components/SelectTarget/SelectTarget.jsx";
 
@@ -295,9 +296,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
             <input type="text" placeholder="Type here.." className="startNewSessionChild"
                    onChange={(e) => setSessionTitle(e.target.value)}
                    value={sessionTitle}/>
-            <div className="description">Description:</div>
-            <textarea placeholder="Type here.." onChange={(e) => setSessionDescription(e.target.value)}
-                      className="startNewSessionItem" value={sessionDescription || autoDescription}/>
+            <label className="description" htmlFor="session-description">Description:</label>
+            <SessionDescription value={sessionDescription || autoDescription} onChange={setSessionDescription}/>
 
             <div className="species-section">
                 <div className="species-label">Line/Specie:</div>

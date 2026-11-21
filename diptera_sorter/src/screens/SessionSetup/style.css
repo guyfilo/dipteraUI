@@ -493,6 +493,41 @@
     width: 730px;
     height: 78px;
 }
+.startNewSessionItem {
+    background: white;
+}
+.startNewSessionItem textarea,
+.startNewSessionItem .session-description-backdrop {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: 0;
+    padding: 2px;
+    font: 13px monospace;
+    letter-spacing: normal;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+.startNewSessionItem textarea {
+    background: transparent;
+    resize: none;
+}
+.startNewSessionItem .session-description-backdrop {
+    color: transparent;
+    pointer-events: none;
+    overflow-y: hidden;
+}
+.session-description-backdrop mark {
+    background: #c7edcd;
+    color: transparent;
+}
 .buttenChild {
     position: absolute;
     height: 100%;
