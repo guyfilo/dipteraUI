@@ -20,6 +20,8 @@ import {MasterPage} from "../MasterScreen/MasterScreen.jsx";
 import {Tagger} from "../Tagger/Tagger.jsx";
 import ReportsScreen from "../Reports/ReportsScreen.jsx";
 
+import {ImageBrowser} from "../ImageBrowser/ImageBrowser.jsx";
+
 export const AppWindow = () => {
     const [isPopupOpen, setIsPopupOpen] = useState(false);
 
@@ -27,6 +29,7 @@ export const AppWindow = () => {
         setIsPopupOpen(false);
     }
     const {
+        isSudoMode,
         liveData,
         availableMachines,
         createSession,
@@ -85,6 +88,7 @@ export const AppWindow = () => {
     }, [sessions, liveData, selected]);
 
     const renderHomeBody = () => {
+        if (selected === "Image Browser" && isSudoMode()) return <ImageBrowser/>;
         if (Object.keys(sessions).length > 0) {
             if (selected === "Home") {
                 return <SessionsHomeView data={liveData} sessions={sessions}/>;

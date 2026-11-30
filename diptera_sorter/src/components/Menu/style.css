@@ -95,3 +95,7 @@
 .menu .menu-option-selected {
   color: #0056b3 !important;
 }
+
+.menu .overlap-wrapper.with-image-browser {
+  height: 11vh;
+}

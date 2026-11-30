@@ -482,6 +482,7 @@ export const DataProvider = ({ children }) => {
 
     return (
         <DataContext.Provider value={{
+            API_BASE,
             liveData: data,
             refreshState,
             taggerData,

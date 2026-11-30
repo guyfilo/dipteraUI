@@ -1,0 +1,12 @@
+.image-browser {padding: 20px; height: 100%; overflow: auto; box-sizing: border-box; color: #243746;}
+.image-browser-toolbar {display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0;}
+.image-browser button, .image-browser select {padding: 8px 12px; border: 1px solid #ccd5db; border-radius: 6px; background: white; color: #243746; cursor: pointer;}
+.image-browser button:disabled {opacity: .45; cursor: default;}
+.image-browser button:focus-visible {outline: 3px solid #279b9a;}
+.image-browser-grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px;}
+.image-browser .image-browser-card {display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; min-height: 160px; overflow-wrap: anywhere;}
+.image-browser-card img {width: 100%; height: 120px; object-fit: contain;}
+.image-browser-folder {font-size: 48px;}
+.image-browser-overlay {position: fixed; inset: 0; z-index: 10000; background: #10202deb; display: flex; align-items: center; justify-content: center; padding: 24px; color: white;}
+.image-browser-overlay > div {max-width: 95vw; max-height: 95vh; overflow: auto; text-align: center;}
+.image-browser-overlay img {max-width: 90vw; max-height: 75vh; object-fit: contain;}
