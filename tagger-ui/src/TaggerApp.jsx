@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from "react";
 import axios from "axios";
 import {getKeyboardTag} from "./keyboardTag.js";
 import "./style.css";
+import ImageViewer from "./ImageViewer.jsx";
 
 axios.defaults.baseURL = "http://100.76.177.32:5555";
 
@@ -9,8 +10,8 @@ function Progress({state}) {
     if (!state || typeof state.cur === "undefined") return null;
     const percent = state.total > 0 ? Math.round((state.tagged / state.total) * 100) : 0;
     return (
-        <div style={{marginBottom: 10}}>
-            <p>Progress: <b>{state.cur + 1}</b> / {state.total} | Tagged: {state.tagged}</p>
+        <div className="session-progress">
+            <div className="progress-caption"><span>Image <b>{state.cur + 1}</b> / {state.total}</span><span>{state.tagged} tagged <b>· {percent}%</b></span></div>
             <div className="progress-bar-container">
                 <div className="progress-bar-fill" style={{width: `${percent}%`}}></div>
             </div>
@@ -20,7 +21,7 @@ function Progress({state}) {
 
 const Toggle = ({label, value, onChange}) => (
     <label className="toggle-container" style={{display: "flex", alignItems: "center", gap:"5px"}}>
-        <label className={"toggle"} style={{ cursor: "pointer"}}>
+        <span className="toggle">
             <input
                 type="checkbox"
                 checked={value}
@@ -28,35 +29,11 @@ const Toggle = ({label, value, onChange}) => (
             />
             <span className="toggle-slider" />
 
-        </label>
+        </span>
         <span>{label}</span>
     </label>
 
 );
-
-function getContainedImageRect(img, container) {
-    const imgRatio = img.naturalWidth / img.naturalHeight;
-    const containerRatio = container.clientWidth / container.clientHeight;
-
-    let width, height;
-
-    if (imgRatio > containerRatio) {
-        // image constrained by width
-        width = container.clientWidth;
-        height = width / imgRatio;
-    } else {
-        // image constrained by height
-        height = container.clientHeight;
-        width = height * imgRatio;
-    }
-
-    const x = (container.clientWidth - width) / 2;
-    const y = (container.clientHeight - height) / 2;
-
-    return { x, y, width, height };
-}
-
-
 
 export default function TaggerApp() {
     const [subjects, setSubjects] = useState([]);
@@ -71,18 +48,23 @@ export default function TaggerApp() {
     const [message, setMessage] = useState("");
     const [state, setState] = useState(null);
     const [warning, setWarning] = useState(null);
-    const [noImages, setNoImages] = useState(false);
+    const [, setNoImages] = useState(false);
     const [darkMode, setDarkMode] = useState(true);
-    const [zoomPos, setZoomPos] = useState(null);
-    const [showZoom, setShowZoom] = useState(true);
     const [showPath, setShowPath] = useState(true);
     const [showInstructions, setShowInstructions] = useState(true);
 
-    const zoomFactor = 2; // You can set 2x, 3x, etc.
-    const zoomSize = 200; // Size of the circular lens in pixels
-    const containerRef = useRef(null);
-    const imgRef = useRef(null);
     const [points, setPoints] = useState([]);
+    const [review, setReview] = useState(null);
+    const [reviewFilter, setReviewFilter] = useState('tagged');
+    const [reviewIndex, setReviewIndex] = useState(0);
+    const [reviewEditor, setReviewEditor] = useState(null);
+    const [newReviewTag, setNewReviewTag] = useState('');
+    const [busy, setBusy] = useState(false);
+    const actionLock = useRef(false);
+    const reviewImages = review ? review.images.filter(image => reviewFilter === 'all' || image.tags.length > 0) : [];
+    const reviewImage = reviewImages[reviewIndex];
+    const displayedPath = review ? reviewImage?.image_path : imagePath;
+
     useEffect(() => {
         setPoints([]);
     }, [imagePath]);
@@ -130,33 +112,22 @@ export default function TaggerApp() {
 
     useEffect(() => {
         const handleKeyDown = async (e) => {
-            if (!imagePath || !sessionId) return;
+            if ((!imagePath && !review) || !sessionId || actionLock.current || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+                e.target.closest('input, select, textarea, button, [contenteditable="true"]')) return;
             const char = e.key;
             const keyboardTag = getKeyboardTag(e);
 
-            if (char === "ArrowRight") {
-                await nextImage(1);
-            } else if (char === "ArrowLeft") {
-                await nextImage(-1);
-            } else if (keyboardTag !== null) {
-                await axios.post("/api/image/tag", {
-                    session_id: sessionId,
-                    image_path: imagePath,
-                    tag: keyboardTag,
-                });
-                await updateCurrentTag();
-            } else if (char === "Backspace" || char === "Delete") {
-                await axios.post("/api/image/tag", {
-                    session_id: sessionId,
-                    image_path: imagePath,
-                    delete: true,
-                });
-                await updateCurrentTag();
+            if (char === "ArrowRight" || char === "ArrowLeft") {
+                e.preventDefault();
+                await nextImage(char === "ArrowRight" ? 1 : -1);
+            } else if ((!review || reviewEditor) && (keyboardTag !== null || char === "Backspace" || char === "Delete")) {
+                e.preventDefault();
+                await writeTag(keyboardTag, char === "Backspace" || char === "Delete");
             }
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [imagePath, sessionId]);
+    }, [imagePath, sessionId, review, reviewIndex, reviewFilter, reviewEditor]);
 
 
     const startSession = async () => {
@@ -238,6 +209,13 @@ export default function TaggerApp() {
     };
 
     const nextImage = async (step = 1) => {
+        if (actionLock.current || reviewEditor) return;
+        if (review) {
+            setReviewIndex(index => Math.max(0, Math.min(reviewImages.length - 1, index + step)));
+            return;
+        }
+        actionLock.current = true;
+        setBusy(true);
         const route = step === 1 ? "next" : "prev";
         try {
             const res = await axios.get(`/api/image/${route}`, {params: {session_id: sessionId}});
@@ -267,7 +245,10 @@ export default function TaggerApp() {
             } else {
                 console.error("Network / CORS / unknown error", err);
             }
-            throw err;                 // re-throw if you want the caller to handle it
+            setWarning("Could not change image. Please try again.");
+        } finally {
+            actionLock.current = false;
+            setBusy(false);
         }
     };
 
@@ -301,35 +282,104 @@ export default function TaggerApp() {
         await updateState(sessId);
     };
 
-    const handleImageClick = async (e) => {
-        if (!imgRef.current || !sessionId || !imagePath) return;
-
-        const imgRect = imgRef.current.getBoundingClientRect();
-
-        const x = e.clientX - imgRect.left;
-        const y = e.clientY - imgRect.top;
-
-        // guard: ignore clicks outside image
-        if (x < 0 || y < 0 || x > imgRect.width || y > imgRect.height) return;
-
-        const nx = x / imgRect.width;
-        const ny = y / imgRect.height;
-
-        const pointStr = `(${nx.toFixed(5)}|${ny.toFixed(5)})`;
-
+    const writeTag = async (value, remove = false) => {
+        if (reviewEditor && !actionLock.current) {
+            setReviewEditor(editor => ({...editor, tags: remove ? [] : [...new Set([...editor.tags, value])]}));
+            return;
+        }
+        if (!sessionId || !imagePath || review || actionLock.current) return;
+        actionLock.current = true;
+        setBusy(true);
         try {
-            await axios.post("/api/image/tag", {
-                session_id: sessionId,
-                image_path: imagePath,
-                tag: pointStr,
-            });
-
+            await axios.post('/api/image/tag', {session_id: sessionId, image_path: imagePath, tag: value, delete: remove});
             await updateCurrentTag();
         } catch (err) {
-            console.error("Failed to save point tag", err);
+            console.error(err);
+            setWarning('Could not update tags. Please try again.');
+        } finally {
+            actionLock.current = false;
+            setBusy(false);
         }
     };
 
+    const handleImageClick = ({nx, ny}) => writeTag(`(${nx.toFixed(5)}|${ny.toFixed(5)})`);
+
+    const enterReview = async () => {
+        if (actionLock.current) return;
+        actionLock.current = true;
+        setBusy(true);
+        setWarning('');
+        try {
+            // Persist this session before reading the saved annotation snapshot.
+            await saveSession(true);
+            const reviewUrl = new URL('/api/review', axios.defaults.baseURL);
+            reviewUrl.port = '5556';
+            const response = await axios.get(reviewUrl.toString(), {params: {session_id: sessionId}, timeout: 30000});
+            setReview(response.data);
+            setReviewFilter('tagged');
+            setReviewIndex(0);
+        } catch (err) {
+            console.error(err);
+            setWarning('Could not open review. Your current image is unchanged. Please try again.');
+        } finally {
+            actionLock.current = false;
+            setBusy(false);
+        }
+    };
+
+    const reviewEndpoint = (route = '/api/review') => {
+        const url = new URL(route, axios.defaults.baseURL);
+        url.port = '5556';
+        return url.toString();
+    };
+
+    const applyReviewSnapshot = (snapshot, path) => {
+        const selected = snapshot.images.find(image => image.image_path === path);
+        const filter = reviewFilter === 'tagged' && selected && !selected.tags.length ? 'all' : reviewFilter;
+        const images = snapshot.images.filter(image => filter === 'all' || image.tags.length);
+        setReview(snapshot);
+        setReviewFilter(filter);
+        setReviewIndex(Math.max(0, images.findIndex(image => image.image_path === path)));
+        setReviewEditor(null);
+        setNewReviewTag('');
+    };
+
+    const saveReviewTags = async () => {
+        if (!reviewEditor || actionLock.current) return;
+        actionLock.current = true;
+        setBusy(true);
+        setWarning('');
+        try {
+            const response = await axios.post(reviewEndpoint('/api/review/tags'), {
+                session_id: sessionId, ...reviewEditor,
+            }, {timeout: 30000});
+            applyReviewSnapshot(response.data, reviewEditor.image_path);
+            setMessage('Review changes saved');
+        } catch (err) {
+            const detail = err.response?.data?.detail;
+            setWarning(typeof detail === 'string' ? detail : 'Could not save review changes. Your draft is still here.');
+        } finally {
+            actionLock.current = false;
+            setBusy(false);
+        }
+    };
+
+    const reloadReviewTags = async () => {
+        if (actionLock.current) return;
+        actionLock.current = true;
+        setBusy(true);
+        try {
+            const response = await axios.get(reviewEndpoint(), {params: {session_id: sessionId}, timeout: 30000});
+            applyReviewSnapshot(response.data, displayedPath);
+            setWarning('');
+            setMessage('Saved tags reloaded');
+        } catch {
+            setWarning('Could not reload saved tags. Your draft is still here.');
+        } finally {
+            actionLock.current = false;
+            setBusy(false);
+        }
+    };
 
     const parsePointTag = (s) => {
         if (typeof s !== "string") return null;
@@ -386,18 +436,21 @@ export default function TaggerApp() {
         setDarkMode(prefersDark);
     }, []);
 
-    const imgRect = imgRef.current?.getBoundingClientRect();
+
+
+    const reviewTags = reviewEditor?.tags || reviewImage?.tags || [];
+    const displayedPoints = review ? reviewTags.map(parsePointTag).filter(Boolean) : points;
+    const displayedTag = review ? reviewTags.map(value => {
+        const point = parsePointTag(value);
+        return point ? `P(${point.nx.toFixed(2)},${point.ny.toFixed(2)})` : value;
+    }).join(', ') : tag;
 
     return (
         <div className="tagger-container">
-            <img alt={"diptera_logo"} src={"/diptera_logo.svg"} className={"logo"}></img>
-            <button
-                className="tagger-button"
-                onClick={() => setDarkMode(!darkMode)}
-                style={{position: "absolute", top: 10, left: 10, width: 120}}
-            >
-                {darkMode ? "Light Mode" : "Dark Mode"}
-            </button>
+            <header className="app-header">
+                <div className="app-brand"><img alt="" src="/diptera_logo.svg" className="logo"/><span>diptera <b> / Tagger</b></span></div>
+                <button className="theme-button" onClick={() => setDarkMode(!darkMode)}>{darkMode ? 'Light Mode' : 'Dark Mode'}</button>
+            </header>
             {!sessionId ? (
                     <div className="tagger-content">
                         <h2>Start or Continue Session</h2>
@@ -438,162 +491,94 @@ export default function TaggerApp() {
                     <div className="tagger-content-session">
 
 
-                        <div className="tagger-headline">
-                            <h3 className="tagger-title">
-                                Tagger: <span className="tagger-name">{taggerName}</span>
-                            </h3>
-                            <div className="tagger-subtitle">
-                                Subject: <span className="tagger-subject">{subject}</span>
+                        <div className="session-heading">
+                            <div className="tagger-headline">
+                                <div className="eyebrow">ANNOTATION WORKSPACE</div>
+                                <h1 className="tagger-title">{subject || 'Image review'}</h1>
+                                <div className="tagger-subtitle">Tagging as <strong>{taggerName || 'Current tagger'}</strong></div>
                             </div>
+                            {review ? <div className="session-progress"><div className="progress-caption"><span>Review image <b>{reviewImages.length ? reviewIndex + 1 : 0}</b> / {reviewImages.length}</span><span>{reviewEditor ? 'Editing draft' : 'Browsing'}</span></div></div> : <Progress state={state}/> }
                         </div>
-
-                        <Progress state={state}/>
-                        {imagePath && (
-                            <div
-                                ref={containerRef}
-                                style={{
-                                    position: "relative",
-                                    width: "max-content",
-                                }}
-                            >
-                                <div>
-                                    <div className="tagger-image-frame">
-                                        <img
-                                            ref={imgRef}
-                                            className="tagger-image"
-                                            src={`http://100.76.177.32:5555/api/image/view?session_id=${sessionId}&image_path=${encodeURIComponent(imagePath)}`}
-                                            alt="current"
-                                            onMouseMove={(e) => {
-                                                const rect = imgRef.current.getBoundingClientRect();
-                                                setZoomPos({
-                                                    x: e.clientX - rect.left,
-                                                    y: e.clientY - rect.top
-                                                });
-                                            }}
-                                            onMouseLeave={() => setZoomPos(null)}
-                                            onClick={handleImageClick}
-
-                                        />
-
+                        <div className="workspace-layout">
+                            <main className="workspace-main">
+                                {review && <div className="review-banner">
+                                    <div><strong>Review saved annotations</strong><span>{reviewEditor ? 'Save or cancel your changes before moving to another image' : 'Your tagging position is preserved · Choose Edit tags to make changes'}</span></div>
+                                    <label>Show <select disabled={busy || Boolean(reviewEditor)} aria-label="Review images" value={reviewFilter} onChange={e => {setReviewFilter(e.target.value); setReviewIndex(0);}}>
+                                        <option value="tagged">Tagged images</option><option value="all">All images</option>
+                                    </select></label>
+                                    <button disabled={busy || Boolean(reviewEditor)} onClick={() => {setReview(null); setWarning('');}}>Return to tagging</button>
+                                </div>}
+                                {displayedPath && <ImageViewer
+                                    key={`${sessionId}:${displayedPath}:${Boolean(review)}:${Boolean(reviewEditor)}`}
+                                    src={`${axios.defaults.baseURL}/api/image/view?${new URLSearchParams({session_id: sessionId, image_path: displayedPath})}`}
+                                    points={displayedPoints}
+                                    readOnly={Boolean(review) && !reviewEditor}
+                                    onPoint={handleImageClick}
+                                />}
+                                {review && !reviewImage && <div className="review-empty">No tagged images to review. Choose “All images” to browse this subject.</div>}
+                                <div className="navigation-bar">
+                                    <span className="navigation-hint">Move through images <kbd>←</kbd> <kbd>→</kbd></span>
+                                    <div className="navigation-buttons">
+                                        <button className="tagger-button" disabled={busy || Boolean(reviewEditor) || (review && reviewIndex === 0)} onClick={() => nextImage(-1)}>Prev</button>
+                                        <button className="tagger-button primary-button" disabled={busy || Boolean(reviewEditor) || (review && reviewIndex >= reviewImages.length - 1)} onClick={() => nextImage(1)}>Next</button>
                                     </div>
-                                    {points.map((p, i) => (
-                                        <div
-                                            key={i}
-                                            style={{
-                                                position: "absolute",
-                                                left: `${p.nx * 100}%`,
-                                                top: `${p.ny * 100}%`,
-                                                width: 4,
-                                                height: 4,
-                                                borderRadius: "50%",
-                                                background: "#ff3b3b",
-                                                border: "1px solid white",
-                                                pointerEvents: "none",
-                                                transform: "translate(-50%, -50%)"
-
-                                            }}
-                                        />
-                                    ))}
-                                    {zoomPos && showZoom && (
-                                        <div
-                                            style={{
-                                                position: "absolute",
-                                                top: zoomPos?.y - zoomSize / 2,
-                                                left: zoomPos?.x - zoomSize / 2,
-                                                width: zoomSize,
-                                                height: zoomSize,
-                                                borderRadius: "50%",
-                                                overflow: "hidden",
-                                                boxShadow: "0 0 10px rgba(0,0,0,0.4)",
-                                                pointerEvents: "none",
-                                                border: "2px solid #fff",
-                                                zIndex: 10,
-                                            }}
-                                        >
-                                            <img
-                                                src={`http://100.76.177.32:5555/api/image/view?session_id=${sessionId}&image_path=${encodeURIComponent(imagePath)}`}
-                                                alt="Zoomed area"
-                                                style={{
-                                                    position: "absolute",
-                                                    left: -zoomPos.x * zoomFactor + zoomSize / 2,
-                                                    top: -zoomPos.y * zoomFactor + zoomSize / 2,
-                                                    width: imgRect ? imgRect.width * zoomFactor : "auto",
-                                                    height: imgRect ? imgRect.height * zoomFactor : "auto",
-                                                }}
-                                            />
-                                            {points.map((p, i) => {
-                                                const px = p.nx * imgRect.width * zoomFactor;
-                                                const py = p.ny * imgRect.height * zoomFactor;
-
-                                                const cx = zoomPos.x * zoomFactor;
-                                                const cy = zoomPos.y * zoomFactor;
-
-                                                return (
-                                                    <div
-                                                        key={i}
-                                                        style={{
-                                                            position: "absolute",
-                                                            left: px - cx + zoomSize / 2,
-                                                            top: py - cy + zoomSize / 2,
-                                                            width: 8,
-                                                            height: 8,
-                                                            borderRadius: "50%",
-                                                            background: "#ff3b3b",
-                                                            border: "1px solid white",
-                                                            pointerEvents: "none",
-                                                            transform: "translate(-50%, -50%)"
-
-                                                        }}
-                                                    />
-                                                );
-                                            })}
-
-                                        </div>)}
                                 </div>
-
-
-                            </div>
-
-                        )}
-                        {(sessionInfo && showInstructions) ?
-                            <div className="session_info">
-                                <h2>instructions:</h2>
-                                <p style={{paddingLeft: 20}}>{sessionInfo}</p>
-                            </div> : null}
-
-
-                        <div className="tagger-tag">Current Tag: <b>{tag}</b></div>
-                        {showPath && <div className="tagger-tag">Image Path: <b>{parseImgPath(imagePath)}</b></div>
-                        }
-                        <div style={{display: "flex", gap: "20px", marginTop: 10}}>
-                            <Toggle
-                                label="magnifier 🔍"
-                                value={showZoom}
-                                onChange={setShowZoom}
-                            />
-                            <Toggle
-                                label="image path 🧭"
-                                value={showPath}
-                                onChange={setShowPath}
-                            />
-                            {sessionInfo ?
-                                <Toggle
-                                    label="instructions 📖"
-                                    value={showInstructions}
-                                    onChange={setShowInstructions}
-                                /> : null
-                            }
+                            </main>
+                            <aside className="session-sidebar" aria-label="Session details">
+                                <section className="detail-card">
+                                    <div className="eyebrow">{reviewEditor ? 'EDIT TAGS · UNSAVED DRAFT' : review ? 'SAVED TAGS' : 'CURRENT TAGS'}</div>
+                                    <div className={`tagger-tag ${displayedTag ? '' : 'empty-tags'}`}>{displayedTag || 'No tags yet'}</div>
+                                    {review ? <>
+                                        {reviewEditor ? <div className="review-editor">
+                                            <p className="detail-hint">Editing <strong>{reviewEditor.source}</strong>. Only this session’s tags will change.</p>
+                                            <div className="editable-tags">{reviewEditor.tags.map((value, index) => <button disabled={busy} key={index} aria-label={`Remove tag ${value}`} onClick={() => setReviewEditor(editor => ({...editor, tags: editor.tags.filter((_, i) => i !== index)}))}>{value} <span aria-hidden="true">×</span></button>)}</div>
+                                            <form className="review-add-tag" onSubmit={e => {e.preventDefault(); const value = newReviewTag.trim(); if (value && !busy) {writeTag(value); setNewReviewTag('');}}}>
+                                                <input aria-label="New review tag" placeholder="Add a text tag" maxLength={256} disabled={busy} value={newReviewTag} onChange={e => setNewReviewTag(e.target.value)}/>
+                                                <button disabled={busy || !newReviewTag.trim()} type="submit">Add</button>
+                                            </form>
+                                            <p className="detail-hint">Click the image to add a point. Delete or Backspace clears all tags in this draft. Save changes applies your edits.</p>
+                                            <button disabled={busy} onClick={() => writeTag(null, true)}>Clear all tags</button>
+                                            <div className="session-actions">
+                                                <button className="primary-button" disabled={busy} onClick={saveReviewTags}>Save changes</button>
+                                                <button disabled={busy} onClick={() => {setReviewEditor(null); setNewReviewTag(''); setWarning('');}}>Cancel</button>
+                                            </div>
+                                            <button disabled={busy} onClick={reloadReviewTags}>Reload saved tags (discard draft)</button>
+                                        </div> : <>
+                                            <p className="detail-hint">Saved tags from {reviewImage?.sources.length || 0} session(s). Choose the session to edit.</p>
+                                            {(reviewImage?.annotations || []).map(annotation => <div className="review-source" key={annotation.source}>
+                                                <span>{annotation.source}</span>
+                                                <button disabled={!annotation.editable || busy} onClick={() => {
+                                                    setReviewEditor({source: annotation.source, revision: annotation.revision, image_path: displayedPath, tags: [...annotation.tags]});
+                                                    setWarning(''); setMessage('');
+                                                }}>Edit tags</button>
+                                                {!annotation.editable && <p className="detail-hint">{annotation.reason}</p>}
+                                            </div>)}
+                                            <button className="review-refresh" disabled={busy} onClick={reloadReviewTags}>Reload saved tags</button>
+                                        </>}
+                                    </> : <>
+                                        <p className="detail-hint">Click a point on the image or use a letter or number to add a tag.</p>
+                                        <p className="detail-hint"><kbd>Delete</kbd> or <kbd>Backspace</kbd> removes all tags from the current image.</p>
+                                    </>}
+                                </section>
+                                {(sessionInfo && showInstructions) && <section className="detail-card session_info">
+                                    <h2>Instructions</h2><p>{sessionInfo}</p>
+                                </section>}
+                                <section className="detail-card">
+                                    <h2>Display</h2>
+                                    <Toggle label="Image path" value={showPath} onChange={setShowPath}/>
+                                    {sessionInfo && <Toggle label="Instructions" value={showInstructions} onChange={setShowInstructions}/>}
+                                    {showPath && <div className="image-path">{parseImgPath(displayedPath)}</div>}
+                                </section>
+                                {!review && <button disabled={busy} onClick={enterReview}>{busy ? 'Working…' : 'Review tagged images'}</button>}
+                                {review?.unreadable_files?.length > 0 && <div className="tagger-warning" role="alert">{review.unreadable_files.length} saved annotation file(s) could not be read. Review may be incomplete.</div>}
+                                <div className="session-actions">
+                                    <button className="tagger-button" disabled={busy || Boolean(review)} onClick={() => saveSession(false)}>Save</button>
+                                    <button className="tagger-button quiet-button" disabled={busy || Boolean(review)} onClick={endSession}>Exit Session</button>
+                                </div>
+                                {warning && <div className="tagger-warning" role="alert">{warning}</div>}
+                                {message && <div className="tagger-message" role="status">{message}</div>}
+                            </aside>
                         </div>
-
-                        <div style={{display: "flex", gap: "20px", marginTop: 10}}>
-                            <button className="tagger-button" onClick={() => nextImage(-1)}>Prev</button>
-                            <button className="tagger-button" onClick={() => nextImage(1)}>Next</button>
-                            <button className="tagger-button" onClick={() => saveSession(false)}>Save
-                            </button>
-                            <button className="tagger-button" onClick={endSession}>Exit Session</button>
-                        </div>
-                        {message && <div className="tagger-message">{message}</div>}
-
                     </div>
                 )}
         </div>
