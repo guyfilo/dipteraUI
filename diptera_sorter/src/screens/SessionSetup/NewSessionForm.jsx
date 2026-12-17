@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from "react";
-import {Checkbox} from "../../components/Checkbox";
+import {formatMatches, sessionId, sortingTypes, targetLabels, targetWarning, sessionTarget} from "./sessionTypes.js";
 import "./style.css";
 import {SessionDescription} from "./SessionDescription.jsx";
 import {Button} from "../../components/Button/index.js";
@@ -113,24 +113,25 @@ const SpeciesDropdown = ({speciesList, setSpeciesList, selectedSpecies, setSelec
 };
 
 
-export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
+export const NewSessionForm = ({onNext, setSessionInfo, kind}) => {
+    const scannerSession = kind === "scanner";
+    const sizerSession = kind === "sizer";
+    const fixed = sortingTypes[kind]?.targets;
+    const stages = kind === "pupae" ? ["PUPA"] :
+        sortingTypes[kind] ? ["L4", "L3", "L2"] : ["L4", "PUPA", "L3", "L2"];
     const [sessionTitle, setSessionTitle] = useState("");
     const [sessionDescription, setSessionDescription] = useState("");
     const [target1Interval, setTarget1Interval] = useState("");
     const [target2Interval, setTarget2Interval] = useState("");
-    const [selectedTarget1, setSelectedTarget1] = useState(null);
-    const [selectedTarget2, setSelectedTarget2] = useState(null);
-    const [scannerSession, setScannerSession] = useState(scannerMode);
-    const [washSession, setWashSession] = useState(false);
-    const [sizerSession, setSizerSession] = useState(false);
+    const [selectedTarget1, setSelectedTarget1] = useState(fixed?.[0] ?? null);
+    const [selectedTarget2, setSelectedTarget2] = useState(fixed?.[1] ?? null);
     const [ydfSession, setYdfSession] = useState(false);
-    const [warning, setWarning] = useState("");
+    const warning = targetWarning(selectedTarget1, selectedTarget2);
     const [speciesList, setSpeciesList] = useState([]);
     const [selectedSpecies, setSelectedSpecies] = useState(null);
-    const [customSpecies, setCustomSpecies] = useState("");
     const [age, setAge] = useState("");
     const [bloodFeed, setBloodFeed] = useState("");
-    const [stage, setStage] = useState("");
+    const [stage, setStage] = useState(stages[0]);
     const [trays, setTrays] = useState("");
     const [formats, setFormats] = useState(() => {
         try {
@@ -153,8 +154,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
             return;
         }
         const settings = {sessionTitle, sessionDescription, target1Interval, target2Interval,
-            selectedTarget1, selectedTarget2, scannerSession, washSession, sizerSession,
-            ydfSession, selectedSpecies, age, bloodFeed, stage};
+            selectedTarget1, selectedTarget2, kind, scannerSession, sizerSession,
+            ydfSession, selectedSpecies, age, bloodFeed, stage, trays};
         const updated = [...formats, {name, settings}];
         try {
             localStorage.setItem(FORMATS_KEY, JSON.stringify(updated));
@@ -175,14 +176,12 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
         setTarget2Interval(f.target2Interval);
         setSelectedTarget1(f.selectedTarget1);
         setSelectedTarget2(f.selectedTarget2);
-        setScannerSession(f.scannerSession);
-        setWashSession(f.washSession);
-        setSizerSession(f.sizerSession);
-        setYdfSession(f.ydfSession);
+        setYdfSession(kind === "combined" && !!f.ydfSession);
         setSelectedSpecies(f.selectedSpecies);
         setAge(f.age);
         setBloodFeed(f.bloodFeed);
-        setStage(f.stage);
+        setStage(stages.includes(f.stage) ? f.stage : stages[0]);
+        setTrays(f.trays ?? "");
     };
 
     useEffect(() => {
@@ -206,61 +205,25 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
     }, []);
 
     useEffect(() => {
-        if (!selectedTarget1) {
-            setWarning("you must select target1");
-        } else if (!selectedTarget2) {
-            setWarning("you must select target2");
-        } else {
-            setWarning("");
+        const prefix = scannerSession ? "Scanner" : sizerSession ? "Sizer" : "";
+        if (prefix && sessionTitle && !sessionTitle.startsWith(prefix + " ")) {
+            setSessionTitle(sessionTitle === prefix ? "" : prefix + " " + sessionTitle);
         }
-        // if (selectedTarget2 && selectedTarget1) {
-        //     const target1 = selectedTarget1.split("_");
-        //     const target2 = selectedTarget2.split("_");
-        //     if (target2.every(item => target1.includes(item))) {
-        //         setWarning("target2 cannot be contained in taget1");
-        //     } else if (target1.every(item => target2.includes(item))) {
-        //         setWarning("target1 cannot be contained in taget2");
-        //     } else {
-        //         setWarning("");
-        //     }
-        // }
-    }, [selectedTarget1, selectedTarget2]);
-
-    useEffect(() => {
-        if (washSession) {
-            setSessionTitle("Wash");
-        } else if (scannerSession) {
-            if (sessionTitle === "Scanner") setSessionTitle(""); else if (sessionTitle && !sessionTitle.startsWith("Scanner ")) {
-                setSessionTitle(prev => `Scanner ${prev}`);
-            }
-        } else if (sizerSession) {
-            if (sessionTitle === "Sizer") setSessionTitle(""); else if (sessionTitle && !sessionTitle.startsWith("Sizer ")) {
-                setSessionTitle(prev => `Sizer ${prev}`);
-            }
-        }
-    });
-
-    const getSessionId = () => {
-        const now = new Date();
-        const pad = (n) => n.toString().padStart(2, '0');
-        return `${washSession ? "WASH_" : ""}${scannerSession ? "SCAN_" : ""}${sizerSession ? "SIZER" : ""}SESS` + pad(now.getFullYear() % 100) + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
-    };
+    }, [scannerSession, sizerSession, sessionTitle]);
 
     const trayCount = parseTrays(trays);
     const autoDescription = `Line: ${selectedSpecies?.name}, Age: ${age}, Blood Feed: ${bloodFeed}, Stage: ${stage}` +
         `${trayCount ? `, Trays: ${trayCount}` : ""}\n`;
 
     const setSession = () => {
-        const normalSession = !scannerSession && !washSession && !sizerSession;
-        const scanner = scannerSession && !washSession;
-        const washMode = washSession;
-        if (normalSession && warning) return;
+        const normalSession = !!sortingTypes[kind];
+        if ((normalSession && warning) || (sizerSession && !selectedSpecies?.name)) return;
         const baseInfo = {
-            session_id: getSessionId(),
+            session_id: sessionId(kind),
             session_title: sessionTitle,
             session_description: sessionDescription || autoDescription,
-            wash_mode: washMode,
-            scanner_mode: scanner,
+            wash_mode: false,
+            scanner_mode: scannerSession,
             sizer_mode: sizerSession,
             sorting_policy: normalSession && ydfSession ? {
                 junk: [["female", "nfl"]],
@@ -275,8 +238,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
         const targetsInfo = normalSession ? {
             target1_quanta: target1Interval ? parseInt(target1Interval) : 0,
             target2_quanta: target2Interval ? parseInt(target2Interval) : 0,
-            target1: selectedTarget1.split("_"),
-            target2: selectedTarget2.split("_"),
+            target1: sessionTarget(kind, selectedTarget1),
+            target2: sessionTarget(kind, selectedTarget2),
         } : sizerSession ? {
             target1_quanta: 0,
             target2_quanta: 0,
@@ -313,7 +276,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
 
             </div>
 
-            <div className="additional-info">
+            <div className={sizerSession ? "additional-info sizer-fields" : "additional-info"}>
                 <div className="form-field">
                     <label>Age:</label>
                     <input type="number" value={age} onChange={(e) => setAge(e.target.value)}/>
@@ -324,11 +287,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                 </div>
                 <div className="form-field">
                     <label>Stage:</label>
-                    <select value={stage} onChange={(e) => setStage(e.target.value)}>
-                        <option value="L4">L4</option>
-                        <option value="PUPA">PUPA</option>
-                        <option value="L3">L3</option>
-                        <option value="L2">L2</option>
+                    <select value={stage} disabled={stages.length === 1} onChange={e => setStage(e.target.value)}>
+                        {stages.map(value => <option key={value}>{value}</option>)}
                     </select>
                 </div>
                 <div className="form-field form-field-trays">
@@ -339,7 +299,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                 </div>
             </div>
 
-            {scannerSession || washSession || sizerSession ? null : <>
+            {scannerSession || sizerSession ? null : <>
                 <div className={"sortingTarget1"}>
                     Sorting target 1:
                 </div>
@@ -347,7 +307,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                     Sorting target 2:
                 </div>
                 <div className={"setLimit"}>
-                    <div className={"limitLarvaInterval"}>Limit larva interval:</div>
+                    <div className={"limitLarvaInterval"}>{kind === "pupae" ? "Limit pupa interval:" : "Limit larva interval:"}</div>
                     <input className={"setLimitChild"}
                            aria-label="Target 1 interval"
                            onChange={(e) => setTarget1Interval(e.target.value)}
@@ -356,7 +316,7 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                     />
                 </div>
                 <div className={"setLimit1"}>
-                    <div className={"limitLarvaInterval"}>Limit larva interval:</div>
+                    <div className={"limitLarvaInterval"}>{kind === "pupae" ? "Limit pupa interval:" : "Limit larva interval:"}</div>
                     <input className={"setLimitChild"}
                            aria-label="Target 2 interval"
                            onChange={(e) => setTarget2Interval(e.target.value)}
@@ -366,7 +326,8 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                 </div>
                 <div className={"start-new-session-target2"}>
                     <div className={"select-target2"}>
-                        {ydfSession ? <FixedTarget target="male_nfl" label="Male not Fluorescent"/> :
+                        {fixed ? <FixedTarget target={selectedTarget2} label={targetLabels[selectedTarget2]}/> :
+                            ydfSession ? <FixedTarget target="male_nfl" label="Male not Fluorescent"/> :
                             <SelectTarget selectedTarget={selectedTarget2}
                                           setSelectedTarget={setSelectedTarget2}/>}
                     </div>
@@ -374,11 +335,17 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                 <div className={"vertical-sep-line"}></div>
                 <div className={"start-new-session-target1"}>
                     <div className={"select-target1"}>
-                        {ydfSession ? <FixedTarget target="male_fl" label="Male Fluorescent"/> :
+                        {fixed ? <FixedTarget target={selectedTarget1} label={targetLabels[selectedTarget1]}/> :
+                            ydfSession ? <FixedTarget target="male_fl" label="Male Fluorescent"/> :
                             <SelectTarget selectedTarget={selectedTarget1}
                                           setSelectedTarget={setSelectedTarget1}/>}
                     </div>
                 </div>
+                {!ydfSession && selectedTarget1 && selectedTarget2 && <button type="button"
+                    className={`session-swap bwButten${fixed ? "" : " combined-swap"}`} onClick={() => {
+                    setSelectedTarget1(selectedTarget2);
+                    setSelectedTarget2(selectedTarget1);
+                }}>Swap targets</button>}
                 {ydfSession && <div className="ydf-junk-target">
                     <div className="ydf-junk-label">Junk:</div>
                     <FixedTarget target="female_nfl" label="Female not Fluorescent"/>
@@ -392,13 +359,10 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                     once={false}></Button>
             <div className={"template-buttons"}>
                 <div className={"template-buttons-wrapper"}>
-                    {!scannerSession && <>
+                    {kind === "combined" && <>
                     <Button className={"startSetup1"} ButtonClassName={"bwButten"}
                             text={"default sorting session"}
                             onClick={() => {
-                                setScannerSession(false);
-                                setWashSession(false);
-                                setSizerSession(false);
                                 setYdfSession(false);
                                 if (sessionTitle === "YDF_sorting") setSessionTitle("");
                                 setSelectedSpecies(speciesList.at(0));
@@ -413,9 +377,6 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                     <Button className={"startSetup1"} text={"YDF_sorting"}
                             ButtonClassName={ydfSession ? "bwButten2-pressed" : "bwButten2"}
                             onClick={() => {
-                                setScannerSession(false);
-                                setWashSession(false);
-                                setSizerSession(false);
                                 setYdfSession(true);
                                 setSessionTitle("YDF_sorting");
                                 setSelectedSpecies(speciesList.find(({name}) => name === "ANO_YDF") || DEFAULT_SPECIES[0]);
@@ -425,31 +386,14 @@ export const NewSessionForm = ({onNext, setSessionInfo, scannerMode}) => {
                                 setTarget2Interval("");
                             }}/>
 
-                    <Button className={"startSetup1"} text={"wash session"}
-                            ButtonClassName={washSession ? "bwButten1-pressed" : "bwButten1"}
-                            onClick={() => {
-                                setWashSession(!washSession);
-                                setSizerSession(false);
-                                setYdfSession(false);
-                            }}
-                    >
-                    </Button>
-                    <Button className={"startSetup1"} text={"sizer session"}
-                            ButtonClassName={sizerSession ? "bwButten2-pressed" : "bwButten2"}
-                            onClick={() => {
-                                setSizerSession(!sizerSession);
-                                setWashSession(false);
-                                setYdfSession(false);
-                            }}>
-                    </Button>
                     </>}
-                    {formats.map(format => <button key={format.name} type="button"
+                    {formats.filter(f => formatMatches(kind, f.settings)).map(format => <button key={format.name} type="button"
                         className="saved-session-format bwButten"
                         title={`Apply ${format.name} (${format.settings.selectedSpecies?.name || "no species"})`}
                         onClick={() => applyFormat(format)}>{format.name}</button>)}
-                <button type="button" className="add-session-format" aria-label="Add session format"
+                    {!sizerSession && <button type="button" className="add-session-format" aria-label="Add session format"
                     title="Save current settings as a session format"
-                    onClick={() => { setAddingFormat(true); setFormatError(""); }}>+</button>
+                    onClick={() => { setAddingFormat(true); setFormatError(""); }}>+</button>}
                 </div>
 
             </div>

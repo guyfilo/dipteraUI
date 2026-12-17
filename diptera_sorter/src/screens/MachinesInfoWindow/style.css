@@ -201,3 +201,14 @@
     justify-content: center;
 }
 .machine-dashboard-gauge .info-children svg { overflow: visible; }
+
+.machinesInfoWindow > .machine-error-panel {
+    margin: 8px 0 12px;
+    max-width: 1400px;
+    flex-shrink: 0;
+}
+.machinesInfoWindow:has(> .machine-error-panel) .machine-session-title {
+    height: auto;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}

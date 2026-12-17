@@ -43,7 +43,8 @@ export const OutputBottle = ({ index, male, female, fl, nfl, recycle,
         if (nfl) tooltipText.push("not Florescent");
     }
 
-    const target_icon = `/${target_icon_path.join("_")}.svg`;
+    const sexOnly = (male || female) && !fl && !nfl && !junk && !recycle;
+    const target_icon = sexOnly ? `/${male ? "male" : "female"}_fl_nfl.svg` : `/${target_icon_path.join("_")}.svg`;
     const bottle_icon = collect
         ? blink
             ? "/outBottle_blink1.svg"

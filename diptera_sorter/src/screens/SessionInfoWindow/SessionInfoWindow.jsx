@@ -12,7 +12,7 @@ import LivePieChart from "../../components/PieChart/LivePieChart.jsx";
 
 import {SelectedMachinesContext} from "../../components/SelectedMachinesContext/SelectedMachinesContext.jsx";
 
-export const SessionInfoWindow = ({data, sessions}) => {
+export const SessionInfoWindow = ({data, sessions, initialSessionId}) => {
     const {selectSession, removeAll, stopSessionRequest, stopRequest, setStopRequest} = useContext(SelectedMachinesContext);
     const [detailView, setDetailView] = useState("charts");
     const detailRef = useRef(null);
@@ -22,14 +22,16 @@ export const SessionInfoWindow = ({data, sessions}) => {
         if (detailRef.current) observer.observe(detailRef.current);
         return () => observer.disconnect();
     }, []);
-    const [selected, setSelected] = useState(Object.values(sessions).at(0));
+    const [sessionId, setSessionId] = useState(initialSessionId);
+    const selected = sessions[sessionId] ?? Object.values(sessions)[0];
 
     useEffect(() => {
         if (selected) {
+            setSessionId(selected.session_id);
             removeAll(); // clear previous selections
             selectSession(selected.session_id, true); // select only this session
         }
-    }, [selected]);
+    }, [selected.session_id]);
     const machines_data = Object.fromEntries(
         Object.entries(data).filter(
             ([machineId]) => selected.machine_ids.includes(machineId)
@@ -103,7 +105,7 @@ export const SessionInfoWindow = ({data, sessions}) => {
                         setStopRequest={setStopRequest} presentation="dialog"/>
         ) : null}
         <div className="choose-session">
-            <ChooseTitle selected={selected} setSelected={setSelected}
+            <ChooseTitle selected={selected} setSelected={item => setSessionId(item.session_id)}
                          options={Object.values(sessions)}></ChooseTitle>
         </div>
         <div className="larva-counter">

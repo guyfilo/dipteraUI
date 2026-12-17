@@ -1,14 +1,18 @@
+/* Let the shared window paint the rounded background on every step. */
+.start-session-window .start-new-session,
+.start-session-window .start-new-session > .div {
+    background: transparent;
+}
+.start-session-window .start-new-session > .div { border: 0; }
+
 .start-new-session {
-    background-color: #fefefe;
     display: flex;
     flex-direction: row;
     justify-content: center;
-    border-radius: 5px;
 
 }
 
 .start-new-session .div {
-    background-color: #fefefe;
     height: 560px;
     position: relative;
     width: 803px;
@@ -317,9 +321,8 @@
 
 }
 .machine-option-line {
-    position: relative;
     padding: 10px;
-    left: 40px;
+    margin-left: 40px;
 }
 
 .session-init-summery {
@@ -1139,8 +1142,29 @@
     left: 340px;
     cursor: pointer;
 }
+.start-new-session .sizer-fields {
+    top: 230px;
+    left: 40px;
+    right: 46px;
+    display: grid;
+    grid-template-columns: 1fr 2fr 1fr 1fr;
+    gap: 20px;
+}
+.start-new-session .sizer-fields .form-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+.start-new-session .sizer-fields :is(input, select) {
+    width: 100%;
+    height: 32px;
+}
+.start-new-session .sizer-fields ~ .template-buttons {
+    top: 330px;
+}
 .form-field {
     display: flex;
+    align-items: center;
     flex-direction: row;
     gap: 8px;
 
@@ -1265,3 +1289,109 @@
 .form-field-trays input { width: 56px; -moz-appearance: textfield; appearance: textfield; }
 .form-field-trays input::-webkit-outer-spin-button,
 .form-field-trays input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Session type selection uses the same modal and controls as the setup steps. */
+.session-kind-menu,
+.session-kind-heading,
+.start-session-window .choose-machines-window {
+    font-family: Assistant, sans-serif;
+    text-align: left;
+    color: var(--Black);
+}
+.session-kind-menu {
+    padding: 42px 64px;
+}
+.session-kind-menu h2 {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 0;
+}
+.session-kind-menu h3 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 26px 0 12px;
+}
+.session-kind-menu button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 20px;
+    margin-bottom: 12px;
+    color: inherit;
+    font: 600 20px Assistant, sans-serif;
+    background: var(--Almost-white);
+    border: 1px solid var(--Light-Grey);
+    border-radius: 5px;
+    cursor: pointer;
+}
+.session-kind-menu button span {
+    font-size: 17px;
+    font-weight: 400;
+}
+.session-kind-menu button:hover,
+.session-swap:hover {
+    background: #007bff;
+    color: white;
+}
+.session-other {
+    display: flex;
+    gap: 16px;
+}
+.session-kind-heading {
+    position: absolute;
+    z-index: 1;
+    top: 8px;
+    left: 40px;
+    font-size: 17px;
+    font-weight: 600;
+}
+.session-kind-heading button {
+    font: inherit;
+    background: transparent;
+    border: 0;
+    padding: 0 16px 0 0;
+    color: #0068ce;
+    cursor: pointer;
+}
+.start-new-session .session-swap {
+    position: absolute;
+    left: 40px;
+    top: 414px;
+    padding: 8px 16px;
+    border: 0;
+    font: 600 16px Assistant, sans-serif;
+    cursor: pointer;
+}
+.start-session-window .choose-machines-window {
+    width: calc(100% - 160px);
+    max-height: 500px;
+    overflow: auto;
+    font-size: 18px;
+}
+.choose-machines-window fieldset {border: 0; margin: 0; padding: 0;}
+.start-session-window .session-progress {
+    display: flex;
+    width: auto;
+    gap: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+.session-progress span {width: 10px; height: 10px; border-radius: 50%;}
+.start-session-window .next-step-button {position: absolute;}
+.start-new-session .session-swap.combined-swap {top: 592px;}
+.start-new-session .select-target-warning {left: 40px; bottom: 28px;}
+
+.start-session-window .session-setup-close {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    background: transparent url("/exit_button.svg") center no-repeat;
+    cursor: pointer;
+}
+.session-setup-close:hover { background-image: url("/exit_button_hover.svg"); }
+.session-setup-close:active { background-image: url("/exit_button_pressed.svg"); }

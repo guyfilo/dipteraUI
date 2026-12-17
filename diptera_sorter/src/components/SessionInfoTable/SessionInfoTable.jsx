@@ -10,7 +10,7 @@ import {RunningStatistics} from "../RunningStats/RunningStats.jsx";
 import {MachineTableRow} from "../MachineTableRow/MachineTableRow.jsx";
 import {DataContext} from "../../communication/DataContext.jsx";
 import "./style.css"
-import {Button} from "../Button/index.js";
+import {MachineError} from "../MachineError/MachineError.jsx";
 
 export const SessionInfoTable = ({className, session_data, machines_data}) => {
     const {
@@ -22,7 +22,7 @@ export const SessionInfoTable = ({className, session_data, machines_data}) => {
 
     const getTableRow = ({machine_id, machineData,}) => {
         return (
-            <>
+            <React.Fragment key={machine_id}>
                 <tr className={"table-row"}>
                     <td className="table-data col-machine-name"><MachineTableRow machineId={machine_id}/></td>
 
@@ -64,15 +64,15 @@ export const SessionInfoTable = ({className, session_data, machines_data}) => {
                         <SepLine className="line-under-row-table"/>
                     </td>
                 </tr>
-            </>
+            </React.Fragment>
         )
     }
 
 
     function handleError({machine_id, machineData}) {
         return (
-            <>
-                <tr className={"table-row"}>
+            <React.Fragment key={machine_id}>
+                <tr className="table-row session-error-row">
                     <td className="table-data col-machine-name"><MachineTableRow machineId={machine_id}/></td>
 
                     <td className="table-data col-status">
@@ -81,29 +81,18 @@ export const SessionInfoTable = ({className, session_data, machines_data}) => {
                             <StatusIcon status={machineData.machine_state} error={machineData.error}/>
                         </div>
                     </td>
-                    <td className="table-data " colSpan={4}>
-                        <div className={"error-handle"}>
-                            <div className="theMachineHas">{machineData.error || "The machine has stopped due to an error."}</div>
-                            <Button className={"handle-error-button"} text={"restart"}
-                                    onClick={async () => {
-                                        await restart_machines([machine_id]);
-                                    }} once={true}>
-                            </Button>
-                            <Button  className={"handle-error-button"} text={"remove"}
-                                     onClick={async () => {
-                                         await removeMachine(machineData.session_id, machine_id);
-                                     }} once={true}>
-                            </Button>
-                        </div>
-
+                    <td className="session-error-cell" colSpan={3}>
+                        <MachineError key={machine_id} error={machineData.error} once
+                            onRestart={() => restart_machines([machine_id])}
+                            onRemove={() => removeMachine(machineData.session_id, machine_id)}/>
                     </td>
                 </tr>
                 <tr>
                     <td colSpan={6}>
-                        <SepLine className="line-under-row"/>
+                        <SepLine className="line-under-row-table"/>
                     </td>
                 </tr>
-            </>
+            </React.Fragment>
         )
     }
 

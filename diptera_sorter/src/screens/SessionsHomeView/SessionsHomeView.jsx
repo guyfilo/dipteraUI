@@ -17,7 +17,7 @@ export const SessionsHomeView = ({data, sessions}) => {
                   boolVar={allSelected}
         ></Checkbox>
         {Object.values(sessions).map(session => (
-            <SessionHomeTable session_data={session} machines_data={data} />
+            <SessionHomeTable key={session.session_id} session_data={session} machines_data={data} />
         ))}
     </div>;
 }

@@ -1,80 +1,51 @@
-import React, {useContext} from "react";
+import React, {useContext, useState} from "react";
 import "./style.css";
-import {useState, useEffect} from "react";
-import {NewSessionForm} from "./NewSessionForm.jsx";
 import {DataContext} from "../../communication/DataContext.jsx";
 import {Checkbox} from "../../components/Checkbox/index.jsx";
 import {Button} from "../../components/Button/index.js";
 
-
-export const ChooseMachines = ({setSessionInfo, onNext, sessionInfo}) => {
-    const [selectedMachines, setSelectedMachines] = useState([]);
-    const {
-        liveData,
-        availableMachines,
-        createSession,
-        endSession,
-        sendCommand,
-        fetchAvailableMachines,
-        sessions,
-    } = useContext(DataContext);
-
-    useEffect(() => {
-        fetchAvailableMachines();                      // first shot
-        const id = setInterval(fetchAvailableMachines, 10_000); // poll every 5 s
-        return () => clearInterval(id);               // cleanup when user leaves “choose”
-    }, []);
+export const ChooseMachines = ({availableMachines, status, setSessionInfo, onNext, sessionInfo, busy, setBusy}) => {
+    const [selection, setSelection] = useState([]);
+    const [error, setError] = useState("");
+    const {createSession} = useContext(DataContext);
+    const selected = availableMachines.filter(id => selection.includes(id));
 
     const setMachines = async () => {
-        if (selectedMachines.length === 0) return;
-        onNext();
-        const updatedSession = {
-            ...sessionInfo,
-            machine_ids: selectedMachines,
-        };
-
-        setSessionInfo(updatedSession); // keep for state updates
-
-        await createSession(updatedSession); // use the updated object
+        if (!selected.length || busy) return;
+        const updatedSession = {...sessionInfo, machine_ids: selected};
+        setBusy(true);
+        setError("");
+        try {
+            await createSession(updatedSession);
+            setSessionInfo(updatedSession);
+            onNext();
+        } catch {
+            setError("Could not create session. Check machine availability and try again.");
+        } finally {
+            setBusy(false);
+        }
     };
 
-
-    return (
-        <div>
-            <div className="choose-machines-window">
-                <div className={"choose-all-machines-new-session"}>
-                    <Checkbox text={"Choose All Available Machines"}
-                              boolVar={
-                                  selectedMachines.length > 0 &&
-                                  selectedMachines.length === availableMachines.length
-                              }
-                              setBoolVar={(checked) => {
-                                  setSelectedMachines(checked ? availableMachines : []);
-                              }}
-                    ></Checkbox>
-                </div>
-                <div className={"optional-machines-new-session"}>
-                    {availableMachines.map((machine) => (
-                        <div className={"machine-option-line"}>
-                            <Checkbox text={`Machine ${machine}`}
-                                      id={machine}
-                                      boolVar={selectedMachines.includes(machine)}
-                                      setBoolVar={(checked) => {
-                                          setSelectedMachines((prev) =>
-                                              checked
-                                                  ? [...prev, machine]                      // Add to list
-                                                  : prev.filter((m) => m !== machine)       // Remove from list
-                                          );
-                                      }}
-                            ></Checkbox>
-                        </div>
-                    ))}
-                </div>
-
-            </div>
-            <Button className={"next-step-button"} text={"Next Step"} onClick={setMachines} once={false}></Button>
-
+    return <>
+        <div className="choose-machines-window">
+            {availableMachines.length === 0 ? <p role="status">{status || "No compatible machines are available."}</p> :
+                <fieldset disabled={busy} style={{pointerEvents: busy ? "none" : "auto"}}>
+                    <div className="choose-all-machines-new-session">
+                        <Checkbox text="Choose All Available Machines"
+                            boolVar={selected.length === availableMachines.length}
+                            setBoolVar={checked => setSelection(checked ? availableMachines : [])}/>
+                    </div>
+                    <div className="optional-machines-new-session">
+                        {availableMachines.map(machine => <div key={machine} className="machine-option-line">
+                            <Checkbox text={`Machine ${machine}`} id={machine}
+                                boolVar={selected.includes(machine)}
+                                setBoolVar={checked => setSelection(checked ? [...selected, machine] :
+                                    selected.filter(id => id !== machine))}/>
+                        </div>)}
+                    </div>
+                </fieldset>}
+            {error && <p role="alert">{error}</p>}
         </div>
-    );
-
-}
+        {selected.length > 0 && <Button className="next-step-button" text={busy ? "Creating…" : "Next Step"} onClick={setMachines}/>}
+    </>;
+};

@@ -5,7 +5,6 @@ import {DataContext} from "../../communication/DataContext.jsx";
 export const MasterButtons = ({selectedMachine}) => {
     const {
         liveData,
-        availableMachines,
         createSession,
         endSession,
         sendCommand,
@@ -23,21 +22,44 @@ export const MasterButtons = ({selectedMachine}) => {
 
 
     const [selectedCams, setSelectedCams] = useState([]);
+    const [startingSession, setStartingSession] = useState(false);
+    const [startError, setStartError] = useState(null);
 
     const cams = ["0", "1", "2", "3", "FL", "NAT"];
 
-    const isAvailable = availableMachines.includes(selectedMachine);
-    let inSession = selectedMachine && typeof liveData[selectedMachine]?.session_id === 'string' &&
+    const inSession = selectedMachine && typeof liveData[selectedMachine]?.session_id === 'string' &&
         liveData[selectedMachine].session_id.trim() !== '';
     const handleStartSession = async () => {
-        if (!isAvailable) return;
-        await createSession({
-            session_id: `SUDO-${selectedMachine}-${Date.now()}`,
-            machine_ids: [selectedMachine],
-            sudo_mode: true,
-            session_title: "Sudo Session",
-            session_description: "Sudo session via UI"
-        });
+        if (!selectedMachine || startingSession) return;
+        setStartingSession(true);
+        setStartError(null);
+        const showError = (message) => setStartError({machine: selectedMachine, message});
+
+        try {
+            const {available_machines: machines} = await fetchAvailableMachines();
+            if (!Array.isArray(machines)) {
+                showError("Could not check machine availability. Try again.");
+                return;
+            }
+            if (!machines.includes(selectedMachine)) {
+                showError(`${selectedMachine} is currently unavailable. Try again when it is online and idle.`);
+                return;
+            }
+            const {result} = await createSession({
+                session_id: `SUDO-${selectedMachine}-${Date.now()}`,
+                machine_ids: [selectedMachine],
+                sudo_mode: true,
+                session_title: "Sudo Session",
+                session_description: "Sudo session via UI"
+            });
+            if (result?.[selectedMachine] !== true) {
+                showError(`Could not start a sudo session on ${selectedMachine}.`);
+            }
+        } catch {
+            showError(`Could not complete the sudo start request for ${selectedMachine}.`);
+        } finally {
+            setStartingSession(false);
+        }
     };
 
     const handleFlowControl = () => {
@@ -108,7 +130,13 @@ export const MasterButtons = ({selectedMachine}) => {
 
 
             {!inSession && (
-                <div className={"master-button"} onClick={handleStartSession}>Start sudo session</div>
+                <>
+                    <button type="button" className="master-button sudo-session-start"
+                            disabled={!selectedMachine || startingSession} onClick={handleStartSession}>
+                        {startingSession ? "Starting sudo session…" : "Start sudo session"}
+                    </button>
+                    {startError && startError.machine === selectedMachine && <p role="alert">{startError.message}</p>}
+                </>
             )}
 
             {inSession &&

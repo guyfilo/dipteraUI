@@ -1,7 +1,10 @@
+import {DashboardLink} from "../../components/DashboardLink/DashboardLink.jsx";
 import PressureGauge, {pressureGaugeTitle} from '../../components/Gauge/PressureGauge.jsx';
 import React, {useContext, useEffect, useState} from "react";
 import {ChooseTitle} from "../../components/ChooseTitle/ChooseTitle.jsx";
 import "./style.css";
+import {DataContext} from "../../communication/DataContext.jsx";
+import {MachineError} from "../../components/MachineError/MachineError.jsx";
 import StatusIcon from "../../components/StatusIcon/StatusIcon.jsx";
 import {InputBottle} from "../../components/InputBottle/InputBottle.jsx";
 import {OutputBottles} from "../../components/OutputBottle/OutputBottle.jsx";
@@ -25,29 +28,20 @@ const formatTime = (seconds) => {
         .join(':');
 };
 
-export const MachinesInfoWindow = ({machines_data, sessions}) => {
-    let data = Object.fromEntries(
-        Object.entries(machines_data).filter(([_, machine]) => machine?.session_id)
-    );
+export const MachinesInfoWindow = ({machines_data, sessions, initialMachineId}) => {
+    const {restart_machines, removeMachine} = useContext(DataContext);
     const {selectOnlyMachine, stopRequest, setStopRequest} = useContext(SelectedMachinesContext);
-    const [machine, setMachine] = React.useState(Object.values(data).at(0));
+    const [selectedId, setSelectedId] = useState(initialMachineId);
+    // Keep only the selection in state so error updates and removals are reflected immediately.
+    const options = Object.values(machines_data).filter(item => item?.session_id);
+    const machine = options.find(item => item.machine_id === selectedId) ?? options[0];
+    const machineId = machine?.machine_id;
     useEffect(() => {
-        if (machine && data[machine.machine_id]) {
-            setMachine(data[machine.machine_id]);  // update machine if still exists
-        } else if (Object.keys(data).length > 0) {
-            setMachine(Object.values(data)[0]);  // fallback to another available machine
+        if (machineId) {
+            setSelectedId(machineId);
+            selectOnlyMachine(machineId);
         }
-    }, [data]);
-    useEffect(() => {
-        if (!machine && Object.keys(data).length > 0) {
-            setMachine(Object.values(data).at(0));
-        }
-    }, [data]);
-    machine.machine_title = `Machine ${machine.machine_id}`;
-
-    useEffect(() => {
-        selectOnlyMachine(machine.machine_id);
-    }, [machine.machine_id]);
+    }, [machineId]);
 
     const [now, setNow] = useState(Date.now);
     const displayTime = runningTimeAt(machine, now);
@@ -62,6 +56,8 @@ export const MachinesInfoWindow = ({machines_data, sessions}) => {
     }, [machine?.machine_id, machine?.machine_state, machine?.running_time_updated_at]);
 
 
+    if (!machine) return <p>No machines in active sessions.</p>;
+
     return (
         <div className="machinesInfoWindow">
             {stopRequest.includes(machine.machine_id) && (
@@ -69,10 +65,17 @@ export const MachinesInfoWindow = ({machines_data, sessions}) => {
                             setStopRequest={setStopRequest} presentation="dialog"/>
             )}
             <div className="choose-machine">
-                <ChooseTitle selected={machine} setSelected={setMachine}
-                             options={Object.values(data)} title_key={"machine_title"}></ChooseTitle>
+                <ChooseTitle selected={{machine_id: machineId, machine_title: `Machine ${machineId}`}} setSelected={item => setSelectedId(item.machine_id)}
+                             options={options} title_key={"machine_title"}></ChooseTitle>
             </div>
-            <div className="machine-session-title">{inSession ? sessions[machine.session_id].session_title : null}</div>
+            <div className="machine-session-title">
+                {inSession && <DashboardLink sessionId={machine.session_id}>
+                    {sessions[machine.session_id].session_title}
+                </DashboardLink>}
+            </div>
+            {machine.error && <MachineError key={machineId} error={machine.error} once
+                onRestart={() => restart_machines([machineId])}
+                onRemove={() => removeMachine(machine.session_id, machineId)}/>}
             <div className="machine-table-container">
                 <table className="machine-info-table">
                     <tbody>
@@ -85,7 +88,7 @@ export const MachinesInfoWindow = ({machines_data, sessions}) => {
                                 </div>
                                 <div className="machine-summary-card machine-summary-status">
                                     <p className="cell-header-machine">Status</p>
-                                    <StatusIcon status={machine.machine_state} width={48} height={48}/>
+                                    <StatusIcon status={machine.machine_state} error={machine.error} width={48} height={48}/>
                                 </div>
                                 <div className="machine-summary-card machine-summary-runtime">
                                     <p className="cell-header-machine">Run Time</p>

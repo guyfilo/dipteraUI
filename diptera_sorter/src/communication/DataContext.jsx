@@ -44,12 +44,14 @@ export const DataProvider = ({ children }) => {
 
     const [data, setData] = useState({});
     const [taggerData, setTaggerData] = useState({});
-    const [availableMachines, setAvailableMachines] = useState([]);
+    const [inventory, setInventory] = useState({});
+    const {available_machines: availableMachines = [], sorting_types: machineSortingTypes = {}} = inventory;
     const [sessions, setSessions] = useState({});
     const [connected, setConnected] = useState(false);
     const socketRef = useRef(null);
     const [washFailures, setWashFailures] = useState({});
     const seenWashFailures = useRef(new Set());
+    const [dismissedWash, setDismissedWash] = useState({});
 
     // Keep the instruction visible even after the ended session row disappears.
     const rememberWashFailure = (machineId, error) => {
@@ -320,7 +322,7 @@ export const DataProvider = ({ children }) => {
     const fetchAvailableMachines = async () => {
         const res = await fetch(`${API_BASE}/api/machines/available`);
         const json = await res.json();
-        setAvailableMachines(json.available_machines || []);
+        setInventory(json);
         return json;
     };
 
@@ -480,6 +482,14 @@ export const DataProvider = ({ children }) => {
         fetchAvailableMachines();
     }, [serverKey]);
 
+    // An exited host cannot answer a pending prompt. Keep the warning
+    // visible without blocking the dashboard or sending a command.
+    const waiting = Object.entries(data).filter(([, machine]) =>
+        machine.session_id && machine.end_wash_prompt?.status === "waiting");
+    const promptKey = machine => JSON.stringify([serverKey, machine.session_id, machine.end_wash_prompt.id]);
+    const stopped = waiting.filter(([id, machine]) =>
+        machine.machine_state === "Killed" && dismissedWash[id] !== promptKey(machine));
+
     return (
         <DataContext.Provider value={{
             API_BASE,
@@ -487,6 +497,7 @@ export const DataProvider = ({ children }) => {
             refreshState,
             taggerData,
             availableMachines,
+            machineSortingTypes,
             isSudoMode,
             createSession,
             endSession,
@@ -514,10 +525,22 @@ export const DataProvider = ({ children }) => {
             addTimelineEvent,
             editTimelineEvent,
         }}>
-            {Object.keys(washFailures).length > 0 && (
+            {(stopped.length > 0 || Object.keys(washFailures).length > 0) && (
                 <aside aria-label="Wash failures" style={{position: "fixed", bottom: "1rem", right: "1rem", zIndex: 10000,
                     maxWidth: "32rem", maxHeight: "50vh", overflowY: "auto", padding: "1rem", background: "white",
                     color: "black", border: "2px solid var(--warnning-red)"}}>
+                    {stopped.map(([id, machine]) => {
+                        const prompt = machine.end_wash_prompt;
+                        const key = promptKey(machine);
+                        const bottle = {clean_water: "clean-water", larvae_water: "larvae-water"}[prompt.bottle];
+                        return <div key={id}>
+                            <p role="alert"><strong>{id}: wash aborted.</strong> The {bottle || "input"} bottle reported empty.
+                                The machine program has exited. The wash is incomplete.</p>
+                            <button type="button" onClick={() => setDismissedWash(prev => ({...prev, [id]: key}))}>
+                                Dismiss warning
+                            </button>
+                        </div>;
+                    })}
                     {Object.entries(washFailures).map(([key, failure]) => (
                         <div key={key}>
                             <p role="alert"><strong>{failure.machineId}: </strong>{failure.error}</p>
@@ -530,7 +553,7 @@ export const DataProvider = ({ children }) => {
                     ))}
                 </aside>
             )}
-            {Object.entries(data).filter(([, machine]) => machine.session_id && machine.end_wash_prompt?.status === "waiting")
+            {waiting.filter(([, machine]) => machine.machine_state !== "Killed")
                 .map(([machineId, machine]) => (
                     <div className="master-stop-overlay" key={machineId}>
                         <EndWashDialog key={machine.end_wash_prompt.id} machineId={machineId}

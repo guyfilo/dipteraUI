@@ -1,3 +1,4 @@
+import {DashboardLink} from "../DashboardLink/DashboardLink.jsx";
 import {NotebookIcon} from "../SessionNotebook/SessionViewSwitch.jsx";
 import SessionNotebook from "../SessionNotebook/SessionNotebook.jsx";
 import React, { useContext, useState } from "react";
@@ -12,7 +13,7 @@ import { MachineTableRow } from "../MachineTableRow/MachineTableRow.jsx";
 import { DataContext } from "../../communication/DataContext.jsx";
 import { SelectedMachinesContext } from "../SelectedMachinesContext/SelectedMachinesContext.jsx";
 import { EndSession } from "../EndSession/EndSession.jsx";
-import { Button } from "../Button/index.js";
+import {MachineError} from "../MachineError/MachineError.jsx";
 import HandleStop from "../HandleStop/HandleStop.jsx";
 
 export const SessionHomeTable = ({ session_data, machines_data }) => {
@@ -73,13 +74,11 @@ export const SessionHomeTable = ({ session_data, machines_data }) => {
                 <React.Fragment key={machine_id}>
                     <tr className={`machines-table-row ${selected ? 'selected':null}`}>
                         <td className="session-table-data col-machine-name"><MachineTableRow machineId={machine_id} /></td>
-                        <td className="session-table-data col-status"><StatusIcon status={machineData.machine_state} error={machineData.error} /></td>
+                        <td className="session-table-data col-status"><StatusIcon status={machineData.error ? "Error" : machineData.machine_state} error={machineData.error} /></td>
                         <td className="session-table-data" colSpan={4}>
-                            <div className="error-handle">
-                                <div className="theMachineHas">{machineData.error || "The machine has stopped due to an error."}</div>
-                                <Button className="handle-error-button" text="restart" onClick={async () => await restart_machines([machine_id])} />
-                                <Button className="handle-error-button" text="remove" onClick={async () => await removeMachine(machineData.session_id, machine_id)} />
-                            </div>
+                            <MachineError key={machine_id} error={machineData.error}
+                            onRestart={() => restart_machines([machine_id])}
+                            onRemove={() => removeMachine(machineData.session_id, machine_id)}/>
                         </td>
                     </tr>
                     <tr><td colSpan={5}><SepLine className="line-under-row" /></td></tr>
@@ -106,7 +105,7 @@ export const SessionHomeTable = ({ session_data, machines_data }) => {
             <React.Fragment key={machine_id}>
                 <tr className={`machines-table-row ${selected ? 'selected':null}`}>
                     <td className="session-table-data col-machine-name"><MachineTableRow machineId={machine_id} /></td>
-                    <td className="session-table-data col-status"><StatusIcon status={machineData.machine_state} error={machineData.error} /></td>
+                    <td className="session-table-data col-status"><StatusIcon status={machineData.error ? "Error" : machineData.machine_state} error={machineData.error} /></td>
                     <td className="session-table-data col-input-bottle">
                         <InputBottle
                             cleanBottleFull={machineData.water_bottle_state }
@@ -159,7 +158,9 @@ export const SessionHomeTable = ({ session_data, machines_data }) => {
                         boolVar={isSelected}
                         setBoolVar={toggleSelected}
                     />
-                    <div className="session-title">{session_data.session_title}</div>
+                    <div className="session-title">
+                        <DashboardLink sessionId={session_data.session_id}>{session_data.session_title}</DashboardLink>
+                    </div>
                     <SepLine className="line-under-title" />
                 </div>
 

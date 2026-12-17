@@ -1,4 +1,5 @@
-import React, {useContext, useEffect} from "react";
+import React, {useContext} from "react";
+import {DashboardNavigation} from "../../components/DashboardLink/DashboardLink.jsx";
 import {Button} from "../../components/Button";
 import {Menu} from "../../components/Menu";
 import {useState} from "react";
@@ -43,13 +44,19 @@ export const AppWindow = () => {
     const {
         selectedMachines,
         selectedSessions,
+        removeAll,
         stopRequest,
         setStopRequest,
         stopSessionRequest,
         setStopSessionRequest,
     } = useContext(SelectedMachinesContext);
 
-    const [selected, setSelected] = useState("Home");
+    const [{page: selected, id}, setView] = useState({page: "Home"});
+    const navigate = (page, id) => {
+        // Clear dashboard command targets only on navigation, never on live data updates.
+        if (page === "Home") removeAll();
+        setView({page, id});
+    };
 
     let home_default =
         <div className={"home-default-container"}>
@@ -66,36 +73,15 @@ export const AppWindow = () => {
             />
         </div>;
 
-    const [homeBody, setHomeBody] = useState(home_default);
-    useEffect(() => {
-        if (Object.keys(sessions).length > 0) {
-            if (selected === "Home") {
-                setHomeBody(
-                    <SessionsHomeView data={liveData} sessions={sessions}/>
-                )
-            } else if (selected === "Sessions") {
-                setHomeBody(<SessionInfoWindow data={liveData} sessions={sessions}/>)
-            } else if (selected === "Machines") {
-                setHomeBody(<MachinesInfoWindow machines_data={liveData} sessions={sessions}></MachinesInfoWindow>)
-            } else if (selected === "Scanner") {
-                setHomeBody(<ScannerWindow data={liveData} sessions={sessions}></ScannerWindow>)
-            }
-        } else if (selected === "Treatments & Warnings") {
-            setHomeBody(<div>Treatments & Warnings</div>)
-        } else {
-            setHomeBody(home_default)
-        }
-    }, [sessions, liveData, selected]);
-
     const renderHomeBody = () => {
         if (selected === "Image Browser" && isSudoMode()) return <ImageBrowser/>;
         if (Object.keys(sessions).length > 0) {
             if (selected === "Home") {
                 return <SessionsHomeView data={liveData} sessions={sessions}/>;
             } else if (selected === "Sessions") {
-                return <SessionInfoWindow data={liveData} sessions={sessions}/>;
+                return <SessionInfoWindow initialSessionId={id} data={liveData} sessions={sessions}/>;
             } else if (selected === "Machines") {
-                return <MachinesInfoWindow machines_data={liveData} sessions={sessions}/>;
+                return <MachinesInfoWindow initialMachineId={id} machines_data={liveData} sessions={sessions}/>;
             }
         }
         if (selected === "Scanner") {
@@ -146,9 +132,11 @@ export const AppWindow = () => {
     return (
         <div className="start-window">
             <div className="div-2">
-                <div className="home-body">
-                    {renderHomeBody()}
-                </div>
+                <DashboardNavigation.Provider value={navigate}>
+                    <div className="home-body" key={selected}>
+                        {renderHomeBody()}
+                    </div>
+                </DashboardNavigation.Provider>
                 <div className="group-2">
 
                     <div className="button-grid">
@@ -199,7 +187,7 @@ export const AppWindow = () => {
                     />
                 </div>
 
-                <Menu className="menu-instance" divClassName="menu-2" setSelected={setSelected} selected={selected}/>
+                <Menu className="menu-instance" divClassName="menu-2" setSelected={navigate} selected={selected}/>
                 <Lights liveData={liveData} sessions={sessions}></Lights>
             </div>
             <PopupModal isOpen={isPopupOpen} onClose={closePopUp}>

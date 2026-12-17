@@ -1,30 +1,20 @@
-import React, {useState} from "react";
-import {useEffect} from "react";
+import React from "react";
 import "./style.css";
 
 export const ChooseTitle = ({options, selected, setSelected, title_key="session_title"}) => {
-    const [curSelectedIndex, setCurSelectedIndex] = useState(0);  // State for tracking index
-    const increase = () => {
-        setCurSelectedIndex((prevIndex) => {
-            const nextIndex = (prevIndex + 1) % options.length;
-            setSelected(options[nextIndex]); // Update selected option
-            return nextIndex;  // Return the updated index
-        });
-    };
-
-    const decrease = () => {
-        setCurSelectedIndex((prevIndex) => {
-            const prevIndexFixed = (prevIndex - 1 + options.length) % options.length;
-            setSelected(options[prevIndexFixed]); // Update selected option
-            return prevIndexFixed;  // Return the updated index
-        });
+    // Resolve the current position by ID, even for duplicate titles and live list changes.
+    const id = title_key === "machine_title" ? "machine_id" : "session_id";
+    const move = direction => {
+        if (!options.length) return;
+        const index = options.findIndex(option => option[id] === selected[id]);
+        setSelected(options[(index + direction + options.length) % options.length]);
     };
     return (<div className="choose-title">
         <img className="choose-left" src="/choose-left.svg" alt="<"
-             onClick={decrease}></img>
-        <b className="choose-title-text">{selected[title_key]}</b>
+             onClick={() => move(-1)}></img>
+        <b className="choose-title-text">{selected[title_key] || selected[id]}</b>
         <img className="choose-right" src="/choose-right.svg" alt=">"
-             onClick={increase}></img>
+             onClick={() => move(1)}></img>
 
     </div>)
 }

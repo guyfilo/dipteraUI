@@ -1,3 +1,4 @@
+import {DashboardLink} from "../DashboardLink/DashboardLink.jsx";
 import React, { useContext } from 'react';
 import { Checkbox } from "../Checkbox/index.jsx";
 import "./style.css";
@@ -16,7 +17,7 @@ export const MachineTableRow = ({ machineId }) => {
             <Checkbox
                 boolVar={isSelected}
                 setBoolVar={toggleSelected}
-                text={<b className={"machine-checkbox-text"}>{`Machine ${machineId}`}</b>}
+                text={<b className={"machine-checkbox-text"}><DashboardLink machineId={machineId}>Machine {machineId}</DashboardLink></b>}
                 id={machineId}
                 textClassName="machine-name-container"
                 rectangleClassName="machine-checkbox-rectangle"

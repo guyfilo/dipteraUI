@@ -229,6 +229,16 @@
     transition: background-color 0.2s;
 }
 
+.sudo-session-start {
+    border: 0;
+}
+
+.sudo-session-start:disabled {
+    background-color: var(--Mid-Grey);
+    cursor: default;
+    opacity: 0.65;
+}
+
 .master-button.start{
     width: 20%;
     right: 3%;

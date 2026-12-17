@@ -1,80 +1,99 @@
-import React, {useContext} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import "./style.css";
-import {useState, useEffect} from "react";
 import {ChargeSession} from "./ChargeSession.jsx";
 import {FinishSessionInit} from "./FinishSessionInit.jsx";
 import {NewSessionForm} from "./NewSessionForm.jsx";
-import {DataContext, DataProvider} from "../../communication/DataContext.jsx";
+import {DataContext} from "../../communication/DataContext.jsx";
 import {ChooseMachines} from "./ChooseMachines.jsx";
+import {compatibleMachines, sessionId, sessionLabels, sortingTypes} from "./sessionTypes.js";
 
-export const StartSession = ({closeWindowCbk, washMode = false, scannerMode= false}) => {
-    const {
-        liveData,
-        availableMachines,
-        createSession,
-        endSession,
-        sendCommand,
-        fetchAvailableMachines,
-        sessions,
-    } = useContext(DataContext);
-    const [sessionInfo, setSessionInfo] = useState({});
-    const [step, setStep] = useState("new");
-
-    // handlers to pass down to children
-    const goToNextStep = () => {
-        if (step === "new") setStep("choose");
-        else if (step === "choose") setStep("charge");
-        else if (step === "charge") setStep("finish");
-    };
-
-    const goToPrevStep = () => {
-        if (step === "choose") setStep("new");
-        else if (step === "charge") setStep("choose");
-        else if (step === "finish") setStep("charge");
-    };
-
-
-    let content;
-    if (step === "new") {
-        content = <NewSessionForm setSessionInfo={setSessionInfo} onNext={goToNextStep} scannerMode={scannerMode}/>;
-    } else if (step === "choose") {
-        content = <ChooseMachines setSessionInfo={setSessionInfo} onNext={goToNextStep} sessionInfo={sessionInfo}/>;
-    } else if (step === "charge") {
-        content = <ChargeSession sessionInfo={sessionInfo} onNext={goToNextStep}/>;
-    } else if (step === "finish") {
-        content = <FinishSessionInit startSession={async () => sendCommand(
-            "run",
-            [],
-            [sessionInfo.session_id]
-        )}/>;
-    }
-    // <div className={styles.pageChange}>
-    //     <div className={styles.pageChangeChild} />
-    //     <div className={styles.pageChangeItem} />
-    //     <div className={styles.pageChangeInner} />
-    //     <div className={styles.ellipseDiv} />
-    // </div>
-    return (
-        <div className="start-session-window">
-            <div className="div">
-                {content}
-                <div className="pageChange">
-
-
-                    <div className={`ellipseDiv ${step === "new" ? "dark_ellipse" : "bright_ellipse"}`}
-                    />
-
-                    <div className={`pageChangeChild ${step === "choose" ? "dark_ellipse" : "bright_ellipse"}`}
-                    />
-                    <div className={`pageChangeItem ${step === "charge" ? "dark_ellipse" : "bright_ellipse"}`}
-                    />
-
-                    <div className={`pageChangeInner ${step === "finish" ? "dark_ellipse" : "bright_ellipse"}`}
-                    />
-                </div>
-            </div>
-
+function SessionMenu({available, select, status, capabilities}) {
+    return <div className="session-kind-menu">
+        <h2>New session</h2>
+        <h3>Sorting sessions</h3>
+        {Object.entries(sortingTypes).map(([kind, type]) => {
+            const ids = compatibleMachines(kind, available, capabilities);
+            return ids.length > 0 && <button key={kind} onClick={() => select(kind)}>
+                {type.label}<span>{ids.join("  ·  ")}　›</span>
+            </button>;
+        })}
+        {status && <p role="status">{status}</p>}
+        {!status && !available.some(id => sortingTypes[capabilities[id]]) &&
+            <p>No supported sorters are currently available.</p>}
+        <h3>Other sessions</h3>
+        <div className="session-other">
+            <button onClick={() => select("sizer")}>Sizer<span>Session details　›</span></button>
+            <button onClick={() => select("wash")}>Wash<span>Choose machines　›</span></button>
         </div>
-    );
+    </div>;
+}
 
+export const StartSession = ({closeWindowCbk, scannerMode = false}) => {
+    const {sendCommand, availableMachines, machineSortingTypes, fetchAvailableMachines} = useContext(DataContext);
+    const [sessionInfo, setSessionInfo] = useState({});
+    const [kind, setKind] = useState(scannerMode ? "scanner" : null);
+    const [step, setStep] = useState(scannerMode ? "new" : "type");
+    const [busy, setBusy] = useState(false);
+    const [status, setStatus] = useState("Checking available machines…");
+
+    useEffect(() => {
+        if (step !== "type" && step !== "choose") return;
+        setStatus("Checking available machines…");
+        let active = true;
+        let timer;
+        async function refresh() {
+            try {
+                await fetchAvailableMachines();
+                if (active) setStatus("");
+            } catch {
+                if (active) setStatus("Could not load machines. Retrying…");
+            }
+            if (active) timer = setTimeout(refresh, 10000);
+        }
+        refresh();
+        return () => { active = false; clearTimeout(timer); };
+    }, [step]);
+
+    function select(next) {
+        setKind(next);
+        if (next === "wash") {
+            setSessionInfo({session_id: sessionId(next), session_title: "Wash", wash_mode: true,
+                scanner_mode: false, sizer_mode: false, target1: [], target2: [],
+                target1_quanta: 0, target2_quanta: 0, sorting_policy: null});
+            setStep("choose");
+        } else {
+            setSessionInfo({});
+            setStep("new");
+        }
+    }
+
+    const steps = ["type", "new", "choose", "charge", "finish"].filter(name =>
+        !(scannerMode && name === "type") && !(kind === "wash" && name === "new"));
+    const back = () => {
+        if (step === "choose" && kind !== "wash") setStep("new");
+        else { setKind(null); setStep("type"); }
+    };
+    const available = status ? [] : availableMachines;
+    return <div className="start-session-window"><div className="div">
+        <button type="button" className="session-setup-close" aria-label="Close session setup"
+            title="Close session setup" onClick={closeWindowCbk}/>
+        {step === "type" && <SessionMenu capabilities={machineSortingTypes} available={available} select={select} status={status}/>}
+        {(step === "new" || step === "choose") && <>
+            <div className="session-kind-heading">
+                {(!scannerMode || step === "choose") && <button disabled={busy} onClick={back}>‹ Back</button>}
+                {sessionLabels[kind]}{step === "choose" && " · Choose machines"}
+            </div>
+            {kind !== "wash" && <div hidden={step !== "new"}>
+                <NewSessionForm kind={kind} setSessionInfo={setSessionInfo} onNext={() => setStep("choose")}/>
+            </div>}
+            {step === "choose" && <ChooseMachines busy={busy} setBusy={setBusy} availableMachines={compatibleMachines(kind, available, machineSortingTypes)}
+                status={status} setSessionInfo={setSessionInfo} sessionInfo={sessionInfo}
+                onNext={() => setStep("charge")}/>}
+        </>}
+        {step === "charge" && <ChargeSession sessionInfo={sessionInfo} onNext={() => setStep("finish")}/>}
+        {step === "finish" && <FinishSessionInit startSession={() => sendCommand("run", [], [sessionInfo.session_id])}/>}
+        <div className="pageChange session-progress">
+            {steps.map(name => <span key={name} className={step === name ? "dark_ellipse" : "bright_ellipse"}/>)}
+        </div>
+    </div></div>;
 };

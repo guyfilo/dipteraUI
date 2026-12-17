@@ -140,3 +140,34 @@ html {
     display: flex;
     align-items: center;
 }
+
+/* An error can take multiple lines, especially beside the session counters. */
+.session-info-table {
+    width: 100%;
+}
+.session-info-table .session-error-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.session-info-table .session-error-row > td {
+    height: auto;
+    align-self: center;
+    align-items: center;
+    top: auto;
+}
+.session-info-table .session-error-row .col-machine-name,
+.session-info-table .session-error-row .col-status {
+    width: auto;
+}
+.session-info-table .session-error-row .col-status { margin-left: auto; }
+.session-info-table .session-error-cell {
+    flex: 1 1 470px;
+    min-width: 0;
+    container-type: inline-size;
+}
+.session-error-cell .machine-error-panel {
+    width: 100%;
+    margin: 0;
+}
+.session-error-cell .machine-error-panel pre { max-height: 140px; }
